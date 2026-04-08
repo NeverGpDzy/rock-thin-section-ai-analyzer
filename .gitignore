@@ -8,10 +8,10 @@ frontend/.env.local
 frontend/*.tsbuildinfo
 
 # Backend
-backend/backend/.env
-backend/backend/storage/
-backend/backend/rock_slice.db
-backend/backend/.pytest_cache/
+backend/.env
+backend/storage/
+backend/rock_slice.db
+backend/.pytest_cache/
 
 # Python cache
 __pycache__/

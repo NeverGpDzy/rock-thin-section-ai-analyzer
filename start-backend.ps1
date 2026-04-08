@@ -9,7 +9,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$BackendRoot = Join-Path $RepoRoot "backend\backend"
+$BackendRoot = Join-Path $RepoRoot "backend"
 $PythonExe = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 
 function Assert-LastExitCode {

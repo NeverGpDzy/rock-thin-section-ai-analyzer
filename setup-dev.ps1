@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$BackendRoot = Join-Path $RepoRoot "backend\backend"
+$BackendRoot = Join-Path $RepoRoot "backend"
 $FrontendRoot = Join-Path $RepoRoot "frontend"
 $VenvRoot = Join-Path $RepoRoot ".venv"
 $PythonExe = Join-Path $VenvRoot "Scripts\python.exe"
