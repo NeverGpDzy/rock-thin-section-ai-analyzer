@@ -1,10 +1,9 @@
 import type { PaginatedResponse, TaskStatus } from "@/types/api";
-import type { UserProfile } from "@/types/user";
 
 export interface UploaderInfo {
   id: number;
   username: string;
-  nickname: string;
+  nickname: string | null;
   role: string;
 }
 
@@ -20,11 +19,6 @@ export interface ImageRecord {
   uploader: UploaderInfo;
 }
 
-export interface ImageListItem extends ImageRecord {
-  classification_status: TaskStatus | null;
-  segmentation_status: TaskStatus | null;
-}
-
 export interface ClassificationResult {
   id: number;
   status: TaskStatus;
@@ -32,6 +26,13 @@ export interface ClassificationResult {
   confidence: number | null;
   model_version: string | null;
   error_message: string | null;
+}
+
+export interface ImageListItem extends ImageRecord {
+  classification_status: TaskStatus | null;
+  segmentation_status: TaskStatus | null;
+  classification: ClassificationResult | null;
+  segmentation: SegmentationResult | null;
 }
 
 export interface SegmentationResult {
@@ -58,8 +59,4 @@ export interface ImageListResponse extends PaginatedResponse<ImageListItem> {}
 export interface ProfileSummaryCard {
   label: string;
   value: string;
-}
-
-export interface MockStoredUser extends UserProfile {
-  password: string;
 }

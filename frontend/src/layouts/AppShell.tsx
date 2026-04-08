@@ -2,6 +2,7 @@ import {
   ExperimentOutlined,
   LogoutOutlined,
   PictureOutlined,
+  TeamOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -32,12 +33,63 @@ export const AppShell = () => {
       return "/agent";
     }
 
+    if (location.pathname.startsWith("/users")) {
+      return "/users";
+    }
+
     if (location.pathname.startsWith("/profile")) {
       return "/profile";
     }
 
     return "/images";
   }, [location.pathname]);
+
+  const pageTitle = useMemo(() => {
+    if (selectedKey === "/agent") {
+      return "Agent 分析助手";
+    }
+
+    if (selectedKey === "/users") {
+      return "用户管理";
+    }
+
+    if (selectedKey === "/profile") {
+      return "个人信息维护";
+    }
+
+    return "图片分析工作台";
+  }, [selectedKey]);
+
+  const menuItems = useMemo(() => {
+    const items = [
+      {
+        key: "/images",
+        icon: <PictureOutlined />,
+        label: <Link to="/images">图片管理</Link>,
+      },
+      {
+        key: "/agent",
+        icon: <ExperimentOutlined />,
+        label: <Link to="/agent">Agent 分析</Link>,
+      },
+    ];
+
+    if (meQuery.data?.role === "admin") {
+      items.push({
+        key: "/users",
+        icon: <TeamOutlined />,
+        label: <Link to="/users">用户管理</Link>,
+      });
+    }
+
+    items.push({
+      key: "/profile",
+      icon: <UserOutlined />,
+      label: <Link to="/profile">个人中心</Link>,
+    });
+
+    return items;
+  }, [meQuery.data?.role]);
 
   const handleLogout = () => {
     logout();
@@ -72,30 +124,15 @@ export const AppShell = () => {
             <Typography.Title level={4} className="app-shell__brand-title">
               岩石薄片智能分析
             </Typography.Title>
-            <Typography.Text type="secondary">课程作业前端演示版</Typography.Text>
+            <Typography.Text type="secondary">课程项目演示平台</Typography.Text>
           </div>
         </div>
+
         <Menu
           mode="inline"
           selectedKeys={[selectedKey]}
           className="app-shell__menu"
-          items={[
-            {
-              key: "/images",
-              icon: <PictureOutlined />,
-              label: <Link to="/images">图片管理</Link>,
-            },
-            {
-              key: "/agent",
-              icon: <ExperimentOutlined />,
-              label: <Link to="/agent">Agent 分析</Link>,
-            },
-            {
-              key: "/profile",
-              icon: <UserOutlined />,
-              label: <Link to="/profile">个人中心</Link>,
-            },
-          ]}
+          items={menuItems}
         />
       </Sider>
 
@@ -107,11 +144,7 @@ export const AppShell = () => {
                 智慧油气田开发课程项目
               </Typography.Text>
               <Typography.Title level={3} className="app-shell__header-title">
-                {selectedKey === "/images"
-                  ? "图片分析工作台"
-                  : selectedKey === "/agent"
-                    ? "前端侧 Agent 分析助手"
-                    : "个人信息维护"}
+                {pageTitle}
               </Typography.Title>
             </div>
 

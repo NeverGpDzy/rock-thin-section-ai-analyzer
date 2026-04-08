@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.security import TokenDecodeError, get_token_subject
 from app.db.session import get_db
 from app.models import User
+from app.models.enums import RoleEnum
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
@@ -33,4 +34,10 @@ def get_current_user(
 def get_current_active_user(current_user: User = Depends(get_current_user)) -> User:
     if not current_user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="当前用户已被禁用")
+    return current_user
+
+
+def get_current_admin_user(current_user: User = Depends(get_current_active_user)) -> User:
+    if current_user.role != RoleEnum.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="需要管理员权限")
     return current_user

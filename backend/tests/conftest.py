@@ -52,6 +52,16 @@ def auth_headers(client: TestClient):
 
 
 @pytest.fixture
+def admin_headers(client: TestClient):
+    response = client.post(
+        "/api/auth/login",
+        json={"username": "admin", "password": "admin123456"},
+    )
+    token = response.json()["data"]["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
 def sample_image_bytes() -> bytes:
     from PIL import Image
 

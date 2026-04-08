@@ -1,23 +1,28 @@
 import {
   ClearOutlined,
+  DownloadOutlined,
   InboxOutlined,
   LoadingOutlined,
   SendOutlined,
+  SettingOutlined,
 } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Alert,
   Button,
   Card,
+  Dropdown,
   Empty,
+  Form,
   Image as AntImage,
   Input,
+  Modal,
   Select,
   Space,
   Tag,
   Typography,
   Upload,
   message,
+  type MenuProps,
 } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -27,9 +32,19 @@ import { extractErrorMessage } from "@/api/client";
 import { AgentToolList } from "@/components/AgentToolList";
 import { MarkdownMessage } from "@/components/MarkdownMessage";
 import { StatusTag } from "@/components/StatusTag";
-import { hasLlmConfig } from "@/config/env";
+import { getRuntimeLlmConfig } from "@/config/env";
 import type { AgentMessage } from "@/types/agent";
 import { resolveAssetUrl } from "@/utils/assets";
+import {
+  buildAnalysisMarkdown,
+  buildConversationMarkdown,
+  buildExportBaseName,
+  buildSessionExportBundle,
+  downloadJsonFile,
+  downloadRemoteFile,
+  downloadTextFile,
+  maskSecret,
+} from "@/utils/export";
 import {
   formatConfidence,
   formatDateTime,
@@ -37,9 +52,12 @@ import {
 } from "@/utils/format";
 import {
   clearConversation,
+  clearStoredLlmConfig,
   loadConversation,
   saveConversation,
+  saveStoredLlmConfig,
   type ConversationScope,
+  type StoredLlmConfig,
 } from "@/utils/storage";
 
 const QUICK_PROMPTS = [
@@ -50,6 +68,18 @@ const QUICK_PROMPTS = [
   "分割出鲕粒并告诉我数量",
 ];
 
+const getConfigSourceLabel = (source: ReturnType<typeof getRuntimeLlmConfig>["source"]) => {
+  if (source === "local") {
+    return "前端本地配置";
+  }
+
+  if (source === "env") {
+    return "环境默认配置";
+  }
+
+  return "未配置";
+};
+
 export const AgentPage = () => {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -57,14 +87,20 @@ export const AgentPage = () => {
   const [isSending, setIsSending] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [messages, setMessages] = useState<AgentMessage[]>([]);
+  const [isLlmModalOpen, setIsLlmModalOpen] = useState(false);
+  const [llmConfig, setLlmConfig] = useState(() => getRuntimeLlmConfig());
+  const [llmForm] = Form.useForm<StoredLlmConfig>();
   const messagesRef = useRef<HTMLDivElement | null>(null);
 
   const currentImageId = Number(searchParams.get("imageId") ?? 0);
   const hasSelectedImage = Number.isFinite(currentImageId) && currentImageId > 0;
-  const isGeneralChatUnavailable = !hasLlmConfig && !hasSelectedImage;
   const conversationScope: ConversationScope = hasSelectedImage
     ? currentImageId
     : "general";
+  const llmConfigured = Boolean(
+    llmConfig.llmBaseUrl && llmConfig.llmApiKey && llmConfig.llmModel,
+  );
+  const isGeneralChatUnavailable = !llmConfigured && !hasSelectedImage;
 
   const imagesQuery = useQuery({
     queryKey: ["agent-images"],
@@ -91,6 +127,17 @@ export const AgentPage = () => {
     }
   }, [messages]);
 
+  useEffect(() => {
+    const syncLlmConfig = () => {
+      setLlmConfig(getRuntimeLlmConfig());
+    };
+
+    window.addEventListener("storage", syncLlmConfig);
+    return () => {
+      window.removeEventListener("storage", syncLlmConfig);
+    };
+  }, []);
+
   const latestSnapshot = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       if (messages[index].kind !== "status" && messages[index].snapshot) {
@@ -101,6 +148,26 @@ export const AgentPage = () => {
     return detailQuery.data ?? null;
   }, [detailQuery.data, messages]);
 
+  const latestAssistantMessage = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const item = messages[index];
+      if (item.role === "assistant" && item.kind !== "status") {
+        return item;
+      }
+    }
+
+    return null;
+  }, [messages]);
+
+  const exportBaseName = useMemo(
+    () =>
+      buildExportBaseName({
+        imageId: hasSelectedImage ? currentImageId : null,
+        snapshot: latestSnapshot,
+      }),
+    [currentImageId, hasSelectedImage, latestSnapshot],
+  );
+
   const setCurrentImageId = (imageId?: number | null) => {
     if (imageId && imageId > 0) {
       setSearchParams({ imageId: String(imageId) });
@@ -108,6 +175,43 @@ export const AgentPage = () => {
     }
 
     setSearchParams({});
+  };
+
+  const refreshLlmConfig = () => {
+    setLlmConfig(getRuntimeLlmConfig());
+  };
+
+  const openLlmSettings = () => {
+    llmForm.setFieldsValue({
+      baseUrl: llmConfig.llmBaseUrl,
+      apiKey: llmConfig.llmApiKey,
+      model: llmConfig.llmModel,
+    });
+    setIsLlmModalOpen(true);
+  };
+
+  const handleSaveLlmSettings = async () => {
+    const values = await llmForm.validateFields();
+    saveStoredLlmConfig({
+      baseUrl: values.baseUrl.trim(),
+      apiKey: values.apiKey.trim(),
+      model: values.model.trim(),
+    });
+    refreshLlmConfig();
+    setIsLlmModalOpen(false);
+    message.success("前端模型配置已保存，后续请求会优先使用这组参数。");
+  };
+
+  const handleResetLlmSettings = () => {
+    clearStoredLlmConfig();
+    const next = getRuntimeLlmConfig();
+    llmForm.setFieldsValue({
+      baseUrl: next.llmBaseUrl,
+      apiKey: next.llmApiKey,
+      model: next.llmModel,
+    });
+    refreshLlmConfig();
+    message.success("已清除前端自定义模型配置，恢复为环境默认配置。");
   };
 
   const updateAssistantMessage = (
@@ -194,7 +298,7 @@ export const AgentPage = () => {
               content:
                 patch.content ||
                 (hasSelectedImage
-                  ? "正在分析当前图片并生成回复..."
+                  ? "正在分析当前图片并生成报告..."
                   : "正在生成回复..."),
               createdAt: new Date().toISOString(),
               status: "streaming",
@@ -291,38 +395,167 @@ export const AgentPage = () => {
     );
   };
 
-  return (
-    <div className="page-stack">
-      <Alert
-        type={hasLlmConfig || hasSelectedImage ? "success" : "warning"}
-        showIcon
-        message={
-          hasLlmConfig
-            ? "已配置真实大模型接口。现在支持普通聊天、流式输出，以及绑定图片后的分类/分割分析。"
-            : hasSelectedImage
-              ? "当前未配置大模型接口，但已绑定图片，仍可使用真实后端分类、分割和图像分析工具。"
-              : "当前未配置大模型接口，普通聊天暂不可用。"
-        }
-        description={
-          hasLlmConfig
-            ? "普通聊天会直连大模型；绑定图片后，Agent 还会按需调用后端图片详情、分类和分割接口。"
-            : hasSelectedImage
-              ? "当前会话会优先走图片工具链，并在没有大模型时用前端模板总结结果。"
-              : "请先上传或选择图片再进行图像分析，或者补充 VITE_LLM_BASE_URL、VITE_LLM_API_KEY、VITE_LLM_MODEL 后再开启普通聊天。"
-        }
-      />
+  const handleExportConversation = () => {
+    if (!messages.length) {
+      message.warning("当前没有可导出的聊天内容。");
+      return;
+    }
 
-      <div className="agent-grid">
+    const content = buildConversationMarkdown({
+      scope: String(conversationScope),
+      imageId: hasSelectedImage ? currentImageId : null,
+      snapshot: latestSnapshot,
+      messages,
+    });
+
+    downloadTextFile(`${exportBaseName}-conversation.md`, content);
+    message.success("聊天记录已导出。");
+  };
+
+  const handleExportAnalysis = () => {
+    if (!latestSnapshot && !latestAssistantMessage?.content) {
+      message.warning("当前没有可导出的分析结果。");
+      return;
+    }
+
+    const content = buildAnalysisMarkdown({
+      imageId: hasSelectedImage ? currentImageId : null,
+      snapshot: latestSnapshot,
+      latestAssistantReply: latestAssistantMessage?.content ?? null,
+    });
+
+    downloadTextFile(`${exportBaseName}-analysis.md`, content);
+    message.success("分析结果已导出。");
+  };
+
+  const handleExportBundle = () => {
+    if (!messages.length && !latestSnapshot) {
+      message.warning("当前没有可导出的会话数据。");
+      return;
+    }
+
+    const bundle = buildSessionExportBundle({
+      scope: String(conversationScope),
+      imageId: hasSelectedImage ? currentImageId : null,
+      snapshot: latestSnapshot,
+      messages,
+      llm: {
+        source: llmConfig.source,
+        baseUrl: llmConfig.llmBaseUrl,
+        model: llmConfig.llmModel,
+        apiKeyMasked: maskSecret(llmConfig.llmApiKey),
+      },
+    });
+
+    downloadJsonFile(`${exportBaseName}-bundle.json`, bundle);
+    message.success("会话包已导出。");
+  };
+
+  const handleDownloadSegmentationAsset = async (
+    assetUrl: string | null | undefined,
+    assetName: string,
+  ) => {
+    if (!assetUrl) {
+      message.warning(`当前没有可下载的${assetName}。`);
+      return;
+    }
+
+    try {
+      await downloadRemoteFile(
+        resolveAssetUrl(assetUrl),
+        `${exportBaseName}-${assetName}`,
+      );
+      message.success(`${assetName}已开始下载。`);
+    } catch (error) {
+      message.error(extractErrorMessage(error));
+    }
+  };
+
+  const exportMenuItems: MenuProps["items"] = [
+    {
+      key: "conversation",
+      label: "导出聊天记录（Markdown）",
+      onClick: handleExportConversation,
+      disabled: !messages.length,
+    },
+    {
+      key: "analysis",
+      label: "导出分析结果（Markdown）",
+      onClick: handleExportAnalysis,
+      disabled: !latestSnapshot && !latestAssistantMessage?.content,
+    },
+    {
+      key: "bundle",
+      label: "一键导出会话包（JSON）",
+      onClick: handleExportBundle,
+      disabled: !messages.length && !latestSnapshot,
+    },
+    {
+      key: "overlay",
+      label: "下载分割叠加图",
+      onClick: () =>
+        void handleDownloadSegmentationAsset(
+          latestSnapshot?.segmentation?.overlay_url,
+          "segmentation-overlay.png",
+        ),
+      disabled: !latestSnapshot?.segmentation?.overlay_url,
+    },
+    {
+      key: "mask",
+      label: "下载分割掩膜图",
+      onClick: () =>
+        void handleDownloadSegmentationAsset(
+          latestSnapshot?.segmentation?.mask_url,
+          "segmentation-mask.png",
+        ),
+      disabled: !latestSnapshot?.segmentation?.mask_url,
+    },
+  ];
+
+  return (
+    <div className="page-stack agent-page">
+      <div className="panel-card agent-toolbar">
+        <div className="agent-toolbar__summary">
+          <div className="agent-toolbar__tags">
+            <Tag color={llmConfigured ? "success" : "warning"}>
+              {llmConfigured ? "模型接口已配置" : "模型接口未配置"}
+            </Tag>
+            <Tag color={hasSelectedImage ? "processing" : "default"}>
+              {hasSelectedImage ? `已绑定图片 #${currentImageId}` : "普通聊天模式"}
+            </Tag>
+            <Tag>{getConfigSourceLabel(llmConfig.source)}</Tag>
+          </div>
+          <Typography.Text type="secondary" className="agent-toolbar__hint">
+            {llmConfigured
+              ? `当前模型：${llmConfig.llmModel} · 接口：${llmConfig.llmBaseUrl}`
+              : "当前未配置前端模型参数；仍可在绑定图片后调用后端分类和分割接口。"}
+          </Typography.Text>
+        </div>
+
+        <Space wrap className="agent-toolbar__actions" size={[10, 10]}>
+          <Button icon={<SettingOutlined />} onClick={openLlmSettings}>
+            模型设置
+          </Button>
+          <Dropdown menu={{ items: exportMenuItems }} trigger={["click"]}>
+            <Button icon={<DownloadOutlined />}>导出与下载</Button>
+          </Dropdown>
+          <Button icon={<ClearOutlined />} onClick={clearCurrentConversation}>
+            清空会话
+          </Button>
+        </Space>
+      </div>
+
+      <div className="agent-grid agent-grid--workspace">
         <div className="agent-left">
           <Card
             className="panel-card"
             bordered={false}
-            title="图片上下文（可选）"
+            title="图片上下文"
             extra={
               <Select
                 allowClear
                 placeholder="不选图片时走普通聊天"
-                style={{ width: 280 }}
+                className="agent-context__select"
                 value={hasSelectedImage ? currentImageId : undefined}
                 onChange={(value) => setCurrentImageId(value ? Number(value) : null)}
                 options={(imagesQuery.data?.items ?? []).map((item) => ({
@@ -332,8 +565,9 @@ export const AgentPage = () => {
               />
             }
           >
-            <Space direction="vertical" style={{ width: "100%" }} size="large">
+            <Space direction="vertical" style={{ width: "100%" }} size="middle">
               <Upload.Dragger
+                className="agent-context__uploader"
                 showUploadList={false}
                 multiple={false}
                 disabled={isUploading}
@@ -345,14 +579,14 @@ export const AgentPage = () => {
                 <p className="ant-upload-drag-icon">
                   <InboxOutlined />
                 </p>
-                <p className="ant-upload-text">可直接上传图片进入图像分析对话</p>
+                <p className="ant-upload-text">上传图片后即可进入图像分析上下文</p>
                 <p className="ant-upload-hint">
                   不上传也能先普通聊天；上传或选择图片后，会自动启用分类和分割工具。
                 </p>
               </Upload.Dragger>
 
               {latestSnapshot ? (
-                <Space direction="vertical" style={{ width: "100%" }} size="middle">
+                <Space direction="vertical" style={{ width: "100%" }} size="small">
                   <div className="image-preview">
                     <AntImage
                       src={resolveAssetUrl(latestSnapshot.image.origin_url)}
@@ -381,9 +615,34 @@ export const AgentPage = () => {
             bordered={false}
             title="结构化结果"
             extra={
-              <Button icon={<ClearOutlined />} onClick={clearCurrentConversation}>
-                清空当前会话
-              </Button>
+              <Space wrap size={[8, 8]}>
+                {latestSnapshot?.segmentation?.overlay_url ? (
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      void handleDownloadSegmentationAsset(
+                        latestSnapshot.segmentation?.overlay_url,
+                        "segmentation-overlay.png",
+                      )
+                    }
+                  >
+                    叠加图
+                  </Button>
+                ) : null}
+                {latestSnapshot?.segmentation?.mask_url ? (
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      void handleDownloadSegmentationAsset(
+                        latestSnapshot.segmentation?.mask_url,
+                        "segmentation-mask.png",
+                      )
+                    }
+                  >
+                    掩膜图
+                  </Button>
+                ) : null}
+              </Space>
             }
           >
             {latestSnapshot ? (
@@ -399,8 +658,7 @@ export const AgentPage = () => {
                         {latestSnapshot.classification.predicted_class}
                       </Typography.Text>
                       <Typography.Text type="secondary">
-                        置信度：
-                        {formatConfidence(latestSnapshot.classification.confidence)}
+                        置信度：{formatConfidence(latestSnapshot.classification.confidence)}
                       </Typography.Text>
                     </Space>
                   ) : (
@@ -416,11 +674,10 @@ export const AgentPage = () => {
                   {latestSnapshot.segmentation?.status === "success" ? (
                     <Space direction="vertical" size={4}>
                       <Typography.Text strong>
-                        {latestSnapshot.segmentation.grain_count ?? 0} 个候选颗粒
+                        {latestSnapshot.segmentation.grain_count ?? 0} 个候选鲕粒
                       </Typography.Text>
                       <Typography.Text type="secondary">
-                        面积占比：
-                        {formatPercent(latestSnapshot.segmentation.area_ratio)}
+                        面积占比：{formatPercent(latestSnapshot.segmentation.area_ratio)}
                       </Typography.Text>
                     </Space>
                   ) : (
@@ -442,17 +699,23 @@ export const AgentPage = () => {
           bordered={false}
           title="分析对话"
           extra={
-            <Typography.Text type="secondary">
-              {hasSelectedImage
-                ? `当前已绑定图片 #${currentImageId}`
-                : "当前为普通聊天模式"}
-            </Typography.Text>
+            <Space size={[8, 8]} wrap>
+              {hasSelectedImage ? (
+                <Tag color="processing">当前图片 #{currentImageId}</Tag>
+              ) : (
+                <Tag>普通聊天</Tag>
+              )}
+              {latestAssistantMessage?.status === "streaming" ? (
+                <Tag color="processing">正在流式输出</Tag>
+              ) : null}
+            </Space>
           }
         >
           <div className="agent-suggestions">
             {QUICK_PROMPTS.map((prompt) => (
               <Button
                 key={prompt}
+                size="small"
                 disabled={isSending || isGeneralChatUnavailable}
                 onClick={() => void sendQuestion(prompt)}
               >
@@ -534,13 +797,13 @@ export const AgentPage = () => {
             value={draft}
             disabled={isSending || isGeneralChatUnavailable}
             onChange={(event) => setDraft(event.target.value)}
-            rows={4}
+            rows={5}
             placeholder={
               isGeneralChatUnavailable
-                ? "当前未配置大模型接口。请先上传或选择图片后再进行图像分析。"
+                ? "当前未配置模型接口。请先在“模型设置”中补充参数，或先绑定图片后再进行图像分析。"
                 : hasSelectedImage
-                ? "请输入你的问题，例如：分析这张图"
-                : "可先直接聊天，例如：你能做什么？"
+                  ? "请输入你的问题，例如：分析这张图、解释分类结果、展开分割结论"
+                  : "可以先直接聊天，例如：你能做什么？"
             }
             onPressEnter={(event) => {
               if (!event.shiftKey) {
@@ -566,6 +829,77 @@ export const AgentPage = () => {
           </Space>
         </Card>
       </div>
+
+      <Modal
+        title="前端模型设置"
+        open={isLlmModalOpen}
+        onCancel={() => setIsLlmModalOpen(false)}
+        onOk={() => void handleSaveLlmSettings()}
+        okText="保存配置"
+        cancelText="取消"
+        destroyOnClose={false}
+        width={640}
+        footer={[
+          <Button key="reset" onClick={handleResetLlmSettings}>
+            恢复默认
+          </Button>,
+          <Button key="cancel" onClick={() => setIsLlmModalOpen(false)}>
+            取消
+          </Button>,
+          <Button key="submit" type="primary" onClick={() => void handleSaveLlmSettings()}>
+            保存配置
+          </Button>,
+        ]}
+      >
+        <Space direction="vertical" style={{ width: "100%" }} size="large">
+          <Typography.Text type="secondary">
+            这里的配置只保存在当前浏览器本地，不会提交到 Git。保存后新的聊天请求会立即使用这组模型参数。
+          </Typography.Text>
+
+          <Form form={llmForm} layout="vertical">
+            <Form.Item
+              label="模型接口地址"
+              name="baseUrl"
+              rules={[{ required: true, message: "请输入模型接口地址" }]}
+              extra="支持填写基础地址或完整的 /chat/completions 地址。"
+            >
+              <Input placeholder="例如 https://host/api/v1/chat/completions" />
+            </Form.Item>
+
+            <Form.Item
+              label="API Key"
+              name="apiKey"
+              rules={[{ required: true, message: "请输入 API Key" }]}
+            >
+              <Input.Password placeholder="请输入你的模型 API Key" />
+            </Form.Item>
+
+            <Form.Item
+              label="模型名称"
+              name="model"
+              rules={[{ required: true, message: "请输入模型名称" }]}
+            >
+              <Input placeholder="例如 gpt-4o-mini" />
+            </Form.Item>
+          </Form>
+
+          <div className="agent-config__summary">
+            <Typography.Text strong>当前生效配置</Typography.Text>
+            <Typography.Text type="secondary">
+              来源：{getConfigSourceLabel(llmConfig.source)}
+            </Typography.Text>
+            <Typography.Text type="secondary">
+              接口：{llmConfig.llmBaseUrl || "未配置"}
+            </Typography.Text>
+            <Typography.Text type="secondary">
+              模型：{llmConfig.llmModel || "未配置"}
+            </Typography.Text>
+            <Typography.Text type="secondary">
+              Key：{llmConfig.llmApiKey ? maskSecret(llmConfig.llmApiKey) : "未配置"}
+            </Typography.Text>
+          </div>
+        </Space>
+      </Modal>
     </div>
   );
 };

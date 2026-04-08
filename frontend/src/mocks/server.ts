@@ -15,14 +15,17 @@ import type {
   UploadImageResponse,
 } from "@/types/image";
 import type {
+  AdminUpdateUserPayload,
   AuthToken,
   LoginPayload,
   RegisterPayload,
   UpdateProfilePayload,
+  UserListItem,
+  UserListResponse,
   UserProfile,
 } from "@/types/user";
-import { getAuthToken } from "@/utils/storage";
 import { sleep } from "@/utils/promise";
+import { getAuthToken } from "@/utils/storage";
 
 const users = [...mockUsers];
 const images: Array<ImageRecord & { deleted?: boolean }> = [...mockImages];
@@ -60,6 +63,18 @@ const getImageDimensions = (src: string) =>
 
 const createToken = (userId: number) => `mock-token-${userId}`;
 
+const buildPublicUser = (user: (typeof users)[number]): UserProfile => {
+  const { password, ...result } = user;
+  void password;
+  return result;
+};
+
+const buildUserListItem = (user: (typeof users)[number]): UserListItem => {
+  const { password, ...result } = user;
+  void password;
+  return result;
+};
+
 const getUserFromToken = () => {
   const token = getAuthToken();
 
@@ -68,7 +83,6 @@ const getUserFromToken = () => {
   }
 
   const userId = Number(token.replace("mock-token-", ""));
-
   if (Number.isNaN(userId)) {
     return null;
   }
@@ -78,21 +92,33 @@ const getUserFromToken = () => {
 
 const requireUser = () => {
   const user = getUserFromToken();
-
   if (!user) {
     throw new Error("请先登录后再访问该接口。");
   }
-
   return user;
 };
+
+const requireAdmin = () => {
+  const user = requireUser();
+  if (user.role !== "admin") {
+    throw new Error("仅管理员可访问该接口。");
+  }
+  return user;
+};
+
+const getVisibleImages = (user: (typeof users)[number]) =>
+  images.filter(
+    (item) =>
+      !item.deleted && (user.role === "admin" || item.uploader.id === user.id),
+  );
 
 const buildListItem = (image: ImageRecord): ImageListItem => ({
   ...image,
   classification_status: classificationMap.get(image.id)?.status ?? null,
   segmentation_status: segmentationMap.get(image.id)?.status ?? null,
+  classification: classificationMap.get(image.id) ?? null,
+  segmentation: segmentationMap.get(image.id) ?? null,
 });
-
-const getVisibleImages = () => images.filter((item) => !item.deleted);
 
 const hashSeed = (value: string) =>
   Array.from(value).reduce((sum, char) => sum + char.charCodeAt(0), 0);
@@ -136,7 +162,7 @@ const buildSegmentationSuccess = (imageId: number): SegmentationResult => {
       <ellipse cx="470" cy="180" rx="150" ry="118" fill="#ffffff" />
       <ellipse cx="630" cy="410" rx="138" ry="108" fill="#ffffff" />
       <ellipse cx="350" cy="430" rx="106" ry="82" fill="#ffffff" />
-      <text x="72" y="108" font-size="42" font-family="Source Han Sans SC, Microsoft YaHei" fill="#ffffff" font-weight="700">掩码图</text>
+      <text x="72" y="108" font-size="42" font-family="Source Han Sans SC, Microsoft YaHei" fill="#ffffff" font-weight="700">分割掩膜</text>
     </svg>
   `)}`;
 
@@ -197,21 +223,21 @@ export const mockRegister = async (payload: RegisterPayload) => {
     throw new Error("用户名已存在，请更换后重试。");
   }
 
+  const now = new Date().toISOString();
   const user = {
     id: nextUserId++,
     username: payload.username,
     password: payload.password,
     nickname: payload.nickname,
-    role: "user",
+    role: "user" as const,
     email: payload.email,
     is_active: true,
+    created_at: now,
+    updated_at: now,
   };
 
   users.push(user);
-
-  const { password, ...result } = user;
-  void password;
-  return result;
+  return buildPublicUser(user);
 };
 
 export const mockLogin = async (payload: LoginPayload): Promise<AuthToken> => {
@@ -225,6 +251,10 @@ export const mockLogin = async (payload: LoginPayload): Promise<AuthToken> => {
     throw new Error("用户名或密码错误。");
   }
 
+  if (!user.is_active) {
+    throw new Error("当前用户已被禁用。");
+  }
+
   return {
     access_token: createToken(user.id),
     token_type: "bearer",
@@ -233,10 +263,7 @@ export const mockLogin = async (payload: LoginPayload): Promise<AuthToken> => {
 
 export const mockGetCurrentUser = async (): Promise<UserProfile> => {
   await sleep(250);
-  const user = requireUser();
-  const { password, ...result } = user;
-  void password;
-  return result;
+  return buildPublicUser(requireUser());
 };
 
 export const mockUpdateCurrentUser = async (
@@ -248,10 +275,63 @@ export const mockUpdateCurrentUser = async (
   user.nickname = payload.nickname ?? user.nickname;
   user.email = payload.email ?? user.email;
   user.password = payload.password ?? user.password;
+  user.updated_at = new Date().toISOString();
 
-  const { password, ...result } = user;
-  void password;
-  return result;
+  return buildPublicUser(user);
+};
+
+export const mockListUsers = async (
+  page: number,
+  pageSize: number,
+): Promise<UserListResponse> => {
+  await sleep(260);
+  requireAdmin();
+
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
+  const items = users
+    .slice()
+    .sort((left, right) => right.created_at.localeCompare(left.created_at))
+    .slice(start, end)
+    .map(buildUserListItem);
+
+  return {
+    items,
+    total: users.length,
+    page,
+    page_size: pageSize,
+  };
+};
+
+export const mockAdminUpdateUser = async (
+  userId: number,
+  payload: AdminUpdateUserPayload,
+): Promise<UserListItem> => {
+  await sleep(300);
+  const admin = requireAdmin();
+  const user = users.find((item) => item.id === userId);
+
+  if (!user) {
+    throw new Error("用户不存在。");
+  }
+
+  if (user.id === admin.id) {
+    if (payload.is_active === false) {
+      throw new Error("不能禁用当前管理员账号。");
+    }
+    if (payload.role === "user") {
+      throw new Error("不能取消当前管理员权限。");
+    }
+  }
+
+  user.nickname = payload.nickname ?? user.nickname;
+  user.email = payload.email ?? user.email;
+  user.password = payload.password ?? user.password;
+  user.role = payload.role ?? user.role;
+  user.is_active = payload.is_active ?? user.is_active;
+  user.updated_at = new Date().toISOString();
+
+  return buildUserListItem(user);
 };
 
 export const mockUploadImage = async (file: File): Promise<UploadImageResponse> => {
@@ -291,9 +371,9 @@ export const mockListImages = async (
   pageSize: number,
 ): Promise<ImageListResponse> => {
   await sleep(260);
-  requireUser();
+  const user = requireUser();
 
-  const visibleImages = getVisibleImages();
+  const visibleImages = getVisibleImages(user);
   const start = (page - 1) * pageSize;
   const end = start + pageSize;
 
@@ -309,10 +389,9 @@ export const mockGetImageDetail = async (
   imageId: number,
 ): Promise<ImageDetailResponse> => {
   await sleep(220);
-  requireUser();
+  const user = requireUser();
 
-  const image = getVisibleImages().find((item) => item.id === imageId);
-
+  const image = getVisibleImages(user).find((item) => item.id === imageId);
   if (!image) {
     throw new Error("未找到对应图片。");
   }
@@ -326,15 +405,17 @@ export const mockGetImageDetail = async (
 
 export const mockDeleteImage = async (imageId: number): Promise<null> => {
   await sleep(250);
-  requireUser();
+  const user = requireUser();
 
-  const image = images.find((item) => item.id === imageId);
-
+  const image = getVisibleImages(user).find((item) => item.id === imageId);
   if (!image) {
     throw new Error("图片不存在或已删除。");
   }
 
-  image.deleted = true;
+  const target = images.find((item) => item.id === imageId);
+  if (target) {
+    target.deleted = true;
+  }
   return null;
 };
 
@@ -342,8 +423,8 @@ export const mockTriggerClassification = async (
   imageId: number,
 ): Promise<ClassificationResult> => {
   await sleep(200);
-  requireUser();
-  const image = getVisibleImages().find((item) => item.id === imageId);
+  const user = requireUser();
+  const image = getVisibleImages(user).find((item) => item.id === imageId);
 
   if (!image) {
     throw new Error("未找到需要分类的图片。");
@@ -364,8 +445,8 @@ export const mockTriggerSegmentation = async (
   imageId: number,
 ): Promise<SegmentationResult> => {
   await sleep(220);
-  requireUser();
-  const image = getVisibleImages().find((item) => item.id === imageId);
+  const user = requireUser();
+  const image = getVisibleImages(user).find((item) => item.id === imageId);
 
   if (!image) {
     throw new Error("未找到需要分割的图片。");

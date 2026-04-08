@@ -8,6 +8,7 @@ import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { UsersPage } from "@/pages/UsersPage";
 
 const App = () => (
   <BrowserRouter>
@@ -39,6 +40,7 @@ const App = () => (
         <Route index element={<Navigate to="/images" replace />} />
         <Route path="images" element={<ImagesPage />} />
         <Route path="images/:id" element={<ImageDetailPage />} />
+        <Route path="users" element={<UsersPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="agent" element={<AgentPage />} />
       </Route>

@@ -1,10 +1,14 @@
+import type { PaginatedResponse } from "@/types/api";
+
+export type UserRole = "admin" | "user";
+
 export interface UserProfile {
   id: number;
   username: string;
-  nickname: string;
-  role: string;
-  email: string;
-  is_active?: boolean;
+  nickname: string | null;
+  role: UserRole;
+  email: string | null;
+  is_active: boolean;
 }
 
 export interface LoginPayload {
@@ -25,7 +29,23 @@ export interface UpdateProfilePayload {
   password?: string;
 }
 
+export interface AdminUpdateUserPayload extends UpdateProfilePayload {
+  role?: UserRole;
+  is_active?: boolean;
+}
+
+export interface UserListItem extends UserProfile {
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UserListResponse extends PaginatedResponse<UserListItem> {}
+
 export interface AuthToken {
   access_token: string;
   token_type: string;
+}
+
+export interface MockStoredUser extends UserListItem {
+  password: string;
 }

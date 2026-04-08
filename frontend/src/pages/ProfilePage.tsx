@@ -39,8 +39,8 @@ export const ProfilePage = () => {
   useEffect(() => {
     if (meQuery.data) {
       form.setFieldsValue({
-        nickname: meQuery.data.nickname,
-        email: meQuery.data.email,
+        nickname: meQuery.data.nickname ?? "",
+        email: meQuery.data.email ?? "",
         password: "",
       });
     }
@@ -92,44 +92,30 @@ export const ProfilePage = () => {
           layout="vertical"
           onFinish={(values) => {
             const payload = Object.fromEntries(
-              Object.entries(values).filter(([, value]) => Boolean(value)),
+              Object.entries(values).filter(([, value]) => value !== undefined && value !== ""),
             ) as UpdateProfilePayload;
             updateMutation.mutate(payload);
           }}
         >
-          <Form.Item
-            label="昵称"
-            name="nickname"
-            rules={[{ required: true, message: "请输入昵称" }]}
-          >
+          <Form.Item label="昵称" name="nickname" extra="昵称字段为可选修改项。">
             <Input size="large" />
           </Form.Item>
 
           <Form.Item
             label="邮箱"
             name="email"
-            rules={[
-              { required: true, message: "请输入邮箱" },
-              { type: "email", message: "邮箱格式不正确" },
-            ]}
+            rules={[{ type: "email", message: "邮箱格式不正确" }]}
+            extra="邮箱字段为可选修改项。"
           >
             <Input size="large" />
           </Form.Item>
 
-          <Form.Item
-            label="新密码"
-            name="password"
-            rules={[{ min: 6, message: "密码至少 6 位" }]}
-          >
+          <Form.Item label="新密码" name="password" rules={[{ min: 6, message: "密码至少 6 位" }]}>
             <Input.Password size="large" placeholder="不修改可留空" />
           </Form.Item>
 
           <Space>
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={updateMutation.isPending}
-            >
+            <Button type="primary" htmlType="submit" loading={updateMutation.isPending}>
               保存修改
             </Button>
             <Button onClick={() => form.resetFields()}>重置</Button>

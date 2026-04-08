@@ -1,5 +1,5 @@
 import axios from "axios";
-import { env, hasLlmConfig } from "@/config/env";
+import { getRuntimeLlmConfig, hasLlmConfig } from "@/config/env";
 
 export interface ChatCompletionToolCall {
   id: string;
@@ -39,49 +39,58 @@ interface ChatCompletionResponse {
 }
 
 const ensureLlmConfig = () => {
-  if (!hasLlmConfig) {
-    throw new Error("未配置大模型接口，请先补充 .env 中的模型参数。");
+  if (!hasLlmConfig()) {
+    throw new Error(
+      "当前未配置大模型接口，请先补充模型地址、API Key 和模型名。",
+    );
   }
+
+  return getRuntimeLlmConfig();
 };
 
-const getEndpointCandidates = () => {
-  const baseUrl = env.llmBaseUrl.replace(/\/+$/, "");
+const getEndpointCandidates = (baseUrl: string) => {
+  const normalized = baseUrl.replace(/\/+$/, "");
 
-  if (!baseUrl) {
+  if (!normalized) {
     return [];
   }
 
-  if (baseUrl.endsWith("/chat/completions")) {
-    return [baseUrl];
+  if (normalized.endsWith("/chat/completions")) {
+    return [normalized];
   }
 
-  if (baseUrl.endsWith("/v1")) {
-    return [`${baseUrl}/chat/completions`];
+  if (normalized.endsWith("/v1")) {
+    return [`${normalized}/chat/completions`];
   }
 
   return Array.from(
-    new Set([`${baseUrl}/chat/completions`, `${baseUrl}/v1/chat/completions`]),
+    new Set([
+      `${normalized}/chat/completions`,
+      `${normalized}/v1/chat/completions`,
+    ]),
   );
 };
 
-const buildHeaders = () => ({
-  Authorization: `Bearer ${env.llmApiKey}`,
+const buildHeaders = (apiKey: string) => ({
+  Authorization: `Bearer ${apiKey}`,
   "Content-Type": "application/json",
 });
 
 const buildPayload = ({
+  model,
   messages,
   tools,
   temperature = 0.2,
   stream = false,
 }: {
+  model: string;
   messages: ChatCompletionMessage[];
   tools?: ChatCompletionTool[];
   temperature?: number;
   stream?: boolean;
 }) => {
   const payload: Record<string, unknown> = {
-    model: env.llmModel,
+    model,
     messages,
     temperature,
     stream,
@@ -147,22 +156,22 @@ export const createChatCompletion = async ({
   tools?: ChatCompletionTool[];
   temperature?: number;
 }) => {
-  ensureLlmConfig();
-
+  const config = ensureLlmConfig();
   let lastError = "模型请求失败。";
 
-  for (const endpoint of getEndpointCandidates()) {
+  for (const endpoint of getEndpointCandidates(config.llmBaseUrl)) {
     try {
       const response = await axios.post<ChatCompletionResponse>(
         endpoint,
         buildPayload({
+          model: config.llmModel,
           messages,
           tools,
           temperature,
           stream: false,
         }),
         {
-          headers: buildHeaders(),
+          headers: buildHeaders(config.llmApiKey),
           timeout: 60_000,
         },
       );
@@ -206,17 +215,17 @@ export const streamChatCompletion = async ({
   onChunk?: (chunk: string, fullText: string) => void;
   signal?: AbortSignal;
 }) => {
-  ensureLlmConfig();
-
+  const config = ensureLlmConfig();
   let lastError = "模型流式请求失败。";
 
-  for (const endpoint of getEndpointCandidates()) {
+  for (const endpoint of getEndpointCandidates(config.llmBaseUrl)) {
     try {
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: buildHeaders(),
+        headers: buildHeaders(config.llmApiKey),
         body: JSON.stringify(
           buildPayload({
+            model: config.llmModel,
             messages,
             tools,
             temperature,
@@ -300,6 +309,7 @@ export const streamChatCompletion = async ({
 
       if (remaining.startsWith("data:")) {
         const data = remaining.slice(5).trim();
+
         if (data && data !== "[DONE]") {
           try {
             const parsed = JSON.parse(data) as {

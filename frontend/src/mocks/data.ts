@@ -3,7 +3,7 @@ import type {
   ImageRecord,
   SegmentationResult,
 } from "@/types/image";
-import type { MockStoredUser } from "@/types/image";
+import type { MockStoredUser } from "@/types/user";
 
 const svgToDataUrl = (svg: string) =>
   `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
@@ -58,12 +58,25 @@ export const mineralNames = [
 export const mockUsers: MockStoredUser[] = [
   {
     id: 1,
+    username: "admin",
+    password: "admin123456",
+    nickname: "管理员",
+    role: "admin",
+    email: "admin@example.com",
+    is_active: true,
+    created_at: "2026-04-07T09:00:00",
+    updated_at: "2026-04-07T09:00:00",
+  },
+  {
+    id: 2,
     username: "demo_user",
     password: "demo_pass_123",
     nickname: "演示用户",
     role: "user",
     email: "demo@example.com",
     is_active: true,
+    created_at: "2026-04-07T09:15:00",
+    updated_at: "2026-04-07T09:15:00",
   },
 ];
 
@@ -71,14 +84,14 @@ export const mockImages: ImageRecord[] = [
   {
     id: 1,
     file_name: "sample_olivine.jpg",
-    origin_url: svgToDataUrl(createRockSvg("岩石薄片样例 A", "偏光下颗粒结构", "#d97b47")),
+    origin_url: svgToDataUrl(createRockSvg("岩石薄片样例 A", "偏光下矿物纹理", "#d97b47")),
     thumb_url: svgToDataUrl(createRockSvg("样例 A", "缩略图", "#d97b47")),
     width: 960,
     height: 720,
     file_size: 165000,
     upload_time: "2026-04-07T12:00:00",
     uploader: {
-      id: 1,
+      id: 2,
       username: "demo_user",
       nickname: "演示用户",
       role: "user",
@@ -94,7 +107,7 @@ export const mockImages: ImageRecord[] = [
     file_size: 188000,
     upload_time: "2026-04-07T12:30:00",
     uploader: {
-      id: 1,
+      id: 2,
       username: "demo_user",
       nickname: "演示用户",
       role: "user",
@@ -117,7 +130,7 @@ export const initialSegmentation: Record<number, SegmentationResult> = {
   1: {
     id: 201,
     status: "success",
-    mask_url: svgToDataUrl(createRockSvg("掩码预览", "二值掩码", "#f2f6f3", true)),
+    mask_url: svgToDataUrl(createRockSvg("掩膜预览", "二值掩膜", "#f2f6f3", true)),
     overlay_url: svgToDataUrl(
       createRockSvg("分割叠加预览", "鲕粒轮廓叠加图", "#d97b47", true),
     ),

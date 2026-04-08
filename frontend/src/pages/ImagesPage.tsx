@@ -9,7 +9,10 @@ import {
   Button,
   Card,
   Image as AntImage,
+  Modal,
   Popconfirm,
+  Segmented,
+  Space,
   Statistic,
   Table,
   Typography,
@@ -24,9 +27,14 @@ import { extractErrorMessage } from "@/api/client";
 import { StatusTag } from "@/components/StatusTag";
 import type { ImageListItem } from "@/types/image";
 import { resolveAssetUrl } from "@/utils/assets";
-import { formatDateTime, formatFileSize } from "@/utils/format";
+import {
+  formatConfidence,
+  formatDateTime,
+  formatFileSize,
+  formatPercent,
+} from "@/utils/format";
 
-const TABLE_SCROLL_X = 1320;
+const TABLE_SCROLL_X = 1540;
 const TABLE_SCROLL_Y = 520;
 
 const fixedWidthCell = (width: number, className?: string) => ({
@@ -52,6 +60,11 @@ export const ImagesPage = () => {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
+  const [previewImage, setPreviewImage] = useState<ImageListItem | null>(null);
+  const [segmentationPreview, setSegmentationPreview] = useState<{
+    record: ImageListItem;
+    mode: "overlay" | "mask";
+  } | null>(null);
 
   const imagesQuery = useQuery({
     queryKey: ["images", page, pageSize],
@@ -88,8 +101,7 @@ export const ImagesPage = () => {
       total: imagesQuery.data?.total ?? 0,
       classified: items.filter((item) => item.classification_status === "success")
         .length,
-      segmented: items.filter((item) => item.segmentation_status === "success")
-        .length,
+      segmented: items.filter((item) => item.segmentation_status === "success").length,
       waiting: items.filter(
         (item) =>
           item.classification_status === "pending" ||
@@ -100,28 +112,58 @@ export const ImagesPage = () => {
     };
   }, [imagesQuery.data]);
 
+  const segmentationPreviewUrl = useMemo(() => {
+    if (!segmentationPreview?.record.segmentation) {
+      return "";
+    }
+
+    return resolveAssetUrl(
+      segmentationPreview.mode === "overlay"
+        ? segmentationPreview.record.segmentation.overlay_url
+        : segmentationPreview.record.segmentation.mask_url,
+    );
+  }, [segmentationPreview]);
+
+  const openSegmentationPreview = (
+    record: ImageListItem,
+    mode: "overlay" | "mask" = "overlay",
+  ) => {
+    if (!record.segmentation || record.segmentation.status !== "success") {
+      message.warning("当前图片还没有可预览的分割结果。");
+      return;
+    }
+
+    setSegmentationPreview({ record, mode });
+  };
+
   const columns: ColumnsType<ImageListItem> = [
     {
       title: "缩略图",
       dataIndex: "thumb_url",
       key: "thumb_url",
-      ...fixedWidthCell(124, "images-table__cell images-table__cell--thumb"),
+      ...fixedWidthCell(132, "images-table__cell images-table__cell--thumb"),
       render: (_, record) => (
         <div className="images-table__thumb">
-          <AntImage
-            src={resolveAssetUrl(record.thumb_url)}
-            width={84}
-            height={60}
-            preview={false}
-            style={{ objectFit: "cover", borderRadius: 14 }}
-          />
+          <Button
+            type="text"
+            className="images-table__preview-button"
+            onClick={() => setPreviewImage(record)}
+          >
+            <AntImage
+              src={resolveAssetUrl(record.thumb_url)}
+              width={88}
+              height={60}
+              preview={false}
+              style={{ objectFit: "cover", borderRadius: 14 }}
+            />
+          </Button>
         </div>
       ),
     },
     {
       title: "文件信息",
       key: "meta",
-      ...fixedWidthCell(272, "images-table__cell images-table__cell--meta"),
+      ...fixedWidthCell(260, "images-table__cell images-table__cell--meta"),
       render: (_, record) => (
         <div className="images-table__text-group">
           <Typography.Text
@@ -136,17 +178,89 @@ export const ImagesPage = () => {
             className="images-table__secondary-text"
             ellipsis={{ tooltip: `${record.width} × ${record.height}` }}
           >
-            {record.width} × {record.height}
+            尺寸：{record.width} × {record.height}
           </Typography.Text>
           <Typography.Text
             type="secondary"
             className="images-table__secondary-text"
             ellipsis={{ tooltip: formatFileSize(record.file_size) }}
           >
-            {formatFileSize(record.file_size)}
+            大小：{formatFileSize(record.file_size)}
           </Typography.Text>
         </div>
       ),
+    },
+    {
+      title: "识别结果",
+      key: "classification",
+      ...fixedWidthCell(220, "images-table__cell"),
+      render: (_, record) => {
+        const classification = record.classification;
+
+        if (!classification) {
+          return <Typography.Text type="secondary">未分析</Typography.Text>;
+        }
+
+        return (
+          <div className="images-table__result-group">
+            <StatusTag status={classification.status} />
+            {classification.status === "success" ? (
+              <>
+                <Typography.Text strong ellipsis={{ tooltip: classification.predicted_class ?? "-" }}>
+                  {classification.predicted_class ?? "-"}
+                </Typography.Text>
+                <Typography.Text type="secondary">
+                  置信度：{formatConfidence(classification.confidence)}
+                </Typography.Text>
+              </>
+            ) : (
+              <Typography.Text type="secondary" ellipsis={{ tooltip: classification.error_message ?? "处理中" }}>
+                {classification.error_message ?? "处理中"}
+              </Typography.Text>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      title: "分割结果",
+      key: "segmentation",
+      ...fixedWidthCell(260, "images-table__cell"),
+      render: (_, record) => {
+        const segmentation = record.segmentation;
+
+        if (!segmentation) {
+          return <Typography.Text type="secondary">未分析</Typography.Text>;
+        }
+
+        return (
+          <div className="images-table__result-group">
+            <StatusTag status={segmentation.status} />
+            {segmentation.status === "success" ? (
+              <>
+                <Typography.Text>
+                  颗粒数：{segmentation.grain_count ?? 0}
+                </Typography.Text>
+                <Typography.Text type="secondary">
+                  面积占比：{formatPercent(segmentation.area_ratio)}
+                </Typography.Text>
+                <Space size={[4, 4]} wrap>
+                  <Button size="small" onClick={() => openSegmentationPreview(record, "overlay")}>
+                    轮廓图
+                  </Button>
+                  <Button size="small" onClick={() => openSegmentationPreview(record, "mask")}>
+                    掩膜图
+                  </Button>
+                </Space>
+              </>
+            ) : (
+              <Typography.Text type="secondary" ellipsis={{ tooltip: segmentation.error_message ?? "处理中" }}>
+                {segmentation.error_message ?? "处理中"}
+              </Typography.Text>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: "上传者",
@@ -171,34 +285,6 @@ export const ImagesPage = () => {
       ),
     },
     {
-      title: "分类状态",
-      dataIndex: "classification_status",
-      key: "classification_status",
-      ...fixedWidthCell(
-        140,
-        "images-table__cell images-table__cell--status images-table__cell--center",
-      ),
-      render: (status) => (
-        <div className="images-table__status-cell">
-          <StatusTag status={status} />
-        </div>
-      ),
-    },
-    {
-      title: "分割状态",
-      dataIndex: "segmentation_status",
-      key: "segmentation_status",
-      ...fixedWidthCell(
-        140,
-        "images-table__cell images-table__cell--status images-table__cell--center",
-      ),
-      render: (status) => (
-        <div className="images-table__status-cell">
-          <StatusTag status={status} />
-        </div>
-      ),
-    },
-    {
       title: "上传时间",
       dataIndex: "upload_time",
       key: "upload_time",
@@ -215,14 +301,10 @@ export const ImagesPage = () => {
     {
       title: "操作",
       key: "actions",
-      ...fixedWidthCell(280, "images-table__cell images-table__cell--actions"),
+      ...fixedWidthCell(220, "images-table__cell images-table__cell--actions"),
       render: (_, record) => (
         <div className="images-table__actions">
-          <Button
-            size="small"
-            icon={<EyeOutlined />}
-            onClick={() => navigate(`/images/${record.id}`)}
-          >
+          <Button size="small" icon={<EyeOutlined />} onClick={() => navigate(`/images/${record.id}`)}>
             详情
           </Button>
           <Button
@@ -269,7 +351,7 @@ export const ImagesPage = () => {
           title="图片列表"
           extra={
             <Typography.Text type="secondary" className="images-page__card-extra">
-              点击详情可查看原图、分类结果与分割结果。
+              点击缩略图查看原图，点击分割结果查看鲕粒轮廓叠加图或掩膜图。
             </Typography.Text>
           }
         >
@@ -328,6 +410,78 @@ export const ImagesPage = () => {
           </Upload.Dragger>
         </Card>
       </div>
+
+      <Modal
+        title={previewImage ? `原图预览：${previewImage.file_name}` : "原图预览"}
+        open={Boolean(previewImage)}
+        onCancel={() => setPreviewImage(null)}
+        footer={null}
+        width={920}
+      >
+        {previewImage ? (
+          <Space direction="vertical" style={{ width: "100%" }} size="middle">
+            <div className="image-preview">
+              <AntImage
+                src={resolveAssetUrl(previewImage.origin_url)}
+                width="100%"
+                preview={false}
+                style={{ borderRadius: 18 }}
+              />
+            </div>
+            <Typography.Text type="secondary">
+              {previewImage.width} × {previewImage.height} · {formatFileSize(previewImage.file_size)}
+            </Typography.Text>
+          </Space>
+        ) : null}
+      </Modal>
+
+      <Modal
+        title={
+          segmentationPreview ? `分割结果预览：${segmentationPreview.record.file_name}` : "分割结果预览"
+        }
+        open={Boolean(segmentationPreview)}
+        onCancel={() => setSegmentationPreview(null)}
+        footer={null}
+        width={920}
+      >
+        {segmentationPreview?.record.segmentation ? (
+          <Space direction="vertical" style={{ width: "100%" }} size="middle">
+            <Space size="middle" wrap>
+              <Segmented
+                value={segmentationPreview.mode}
+                onChange={(value) =>
+                  setSegmentationPreview((current) =>
+                    current
+                      ? {
+                          ...current,
+                          mode: value as "overlay" | "mask",
+                        }
+                      : current,
+                  )
+                }
+                options={[
+                  { label: "轮廓叠加图", value: "overlay" },
+                  { label: "掩膜图", value: "mask" },
+                ]}
+              />
+              <Typography.Text type="secondary">
+                颗粒数：{segmentationPreview.record.segmentation.grain_count ?? 0}
+              </Typography.Text>
+              <Typography.Text type="secondary">
+                面积占比：{formatPercent(segmentationPreview.record.segmentation.area_ratio)}
+              </Typography.Text>
+            </Space>
+            <div className="image-preview">
+              <AntImage
+                src={segmentationPreviewUrl}
+                width="100%"
+                preview={false}
+                style={{ borderRadius: 18 }}
+              />
+            </div>
+          </Space>
+        ) : null}
+      </Modal>
     </div>
   );
 };

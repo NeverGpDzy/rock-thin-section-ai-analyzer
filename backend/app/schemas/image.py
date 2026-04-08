@@ -22,6 +22,8 @@ class ImageRead(SchemaBase):
 class ImageListItem(ImageRead):
     classification_status: TaskStatus | None = None
     segmentation_status: TaskStatus | None = None
+    classification: ClassificationResultRead | None = None
+    segmentation: SegmentationResultRead | None = None
 
 
 class ImageDetailPayload(SchemaBase):

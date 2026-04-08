@@ -311,7 +311,7 @@ const streamGeneralChat = async ({
   snapshot?: ImageDetailResponse | null;
   onPartialReply?: (fullText: string) => void;
 }) => {
-  if (!hasLlmConfig) {
+  if (!hasLlmConfig()) {
     throw new Error("当前未配置大模型接口，无法进行普通聊天。");
   }
 
@@ -368,7 +368,7 @@ const streamImageSummary = async ({
   toolCalls: AgentToolCall[];
   onPartialReply?: (fullText: string) => void;
 }) => {
-  if (!hasLlmConfig) {
+  if (!hasLlmConfig()) {
     return buildTemplateReply(question, snapshot, inferAgentIntent(question));
   }
 
@@ -459,7 +459,7 @@ export const streamAgentTurn = async ({
       };
     }
 
-    if (!hasLlmConfig) {
+    if (!hasLlmConfig()) {
       emitProgress(onEvent, {
         stage: "mode",
         message: "当前未绑定图片，且未配置大模型接口，普通聊天不可用。",
@@ -502,7 +502,7 @@ export const streamAgentTurn = async ({
   if (!shouldUseImageTools({ imageId, question, history: conversationalHistory })) {
     onSnapshot?.(existingSnapshot);
 
-    if (!hasLlmConfig) {
+    if (!hasLlmConfig()) {
       emitProgress(onEvent, {
         stage: "mode",
         message:
@@ -593,7 +593,7 @@ export const streamAgentTurn = async ({
 
   emitProgress(onEvent, {
     stage: "summary",
-    message: hasLlmConfig
+    message: hasLlmConfig()
       ? "结构化结果已更新，正在整理最终报告。"
       : "未配置大模型总结，正在使用前端模板生成报告。",
   });
