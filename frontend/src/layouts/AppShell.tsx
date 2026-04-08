@@ -101,43 +101,47 @@ export const AppShell = () => {
 
       <Layout>
         <Header className="app-shell__header">
-          <div>
-            <Typography.Text className="app-shell__header-subtitle">
-              智慧油气田开发课程项目
-            </Typography.Text>
-            <Typography.Title level={3} className="app-shell__header-title">
-              {selectedKey === "/images"
-                ? "图片分析工作台"
-                : selectedKey === "/agent"
-                  ? "前端侧 Agent 分析助手"
-                  : "个人信息维护"}
-            </Typography.Title>
-          </div>
+          <div className="app-shell__header-inner">
+            <div>
+              <Typography.Text className="app-shell__header-subtitle">
+                智慧油气田开发课程项目
+              </Typography.Text>
+              <Typography.Title level={3} className="app-shell__header-title">
+                {selectedKey === "/images"
+                  ? "图片分析工作台"
+                  : selectedKey === "/agent"
+                    ? "前端侧 Agent 分析助手"
+                    : "个人信息维护"}
+              </Typography.Title>
+            </div>
 
-          <Space size="middle">
-            {meQuery.isLoading ? (
-              <Spin size="small" />
-            ) : (
-              <>
-                <Avatar icon={<UserOutlined />} />
-                <div className="app-shell__user">
-                  <Typography.Text strong>
-                    {meQuery.data?.nickname ?? meQuery.data?.username}
-                  </Typography.Text>
-                  <Typography.Text type="secondary">
-                    {meQuery.data?.role ?? "user"}
-                  </Typography.Text>
-                </div>
-              </>
-            )}
-            <Button icon={<LogoutOutlined />} onClick={handleLogout}>
-              退出
-            </Button>
-          </Space>
+            <Space size="middle" className="app-shell__header-actions">
+              {meQuery.isLoading ? (
+                <Spin size="small" />
+              ) : (
+                <>
+                  <Avatar icon={<UserOutlined />} />
+                  <div className="app-shell__user">
+                    <Typography.Text strong>
+                      {meQuery.data?.nickname ?? meQuery.data?.username}
+                    </Typography.Text>
+                    <Typography.Text type="secondary">
+                      {meQuery.data?.role ?? "user"}
+                    </Typography.Text>
+                  </div>
+                </>
+              )}
+              <Button icon={<LogoutOutlined />} onClick={handleLogout}>
+                退出
+              </Button>
+            </Space>
+          </div>
         </Header>
 
         <Content className="app-shell__content">
-          <Outlet />
+          <div className="app-shell__content-inner">
+            <Outlet />
+          </div>
         </Content>
       </Layout>
     </Layout>

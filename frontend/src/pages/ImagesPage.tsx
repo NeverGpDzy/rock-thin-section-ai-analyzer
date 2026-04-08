@@ -10,7 +10,6 @@ import {
   Card,
   Image as AntImage,
   Popconfirm,
-  Space,
   Statistic,
   Table,
   Typography,
@@ -26,6 +25,27 @@ import { StatusTag } from "@/components/StatusTag";
 import type { ImageListItem } from "@/types/image";
 import { resolveAssetUrl } from "@/utils/assets";
 import { formatDateTime, formatFileSize } from "@/utils/format";
+
+const TABLE_SCROLL_X = 1320;
+const TABLE_SCROLL_Y = 520;
+
+const fixedWidthCell = (width: number, className?: string) => ({
+  width,
+  onHeaderCell: () => ({
+    className,
+    style: {
+      minWidth: width,
+      maxWidth: width,
+    },
+  }),
+  onCell: () => ({
+    className,
+    style: {
+      minWidth: width,
+      maxWidth: width,
+    },
+  }),
+});
 
 export const ImagesPage = () => {
   const navigate = useNavigate();
@@ -84,71 +104,129 @@ export const ImagesPage = () => {
     {
       title: "缩略图",
       dataIndex: "thumb_url",
-      width: 110,
+      key: "thumb_url",
+      ...fixedWidthCell(124, "images-table__cell images-table__cell--thumb"),
       render: (_, record) => (
-        <AntImage
-          src={resolveAssetUrl(record.thumb_url)}
-          width={78}
-          height={58}
-          style={{ objectFit: "cover", borderRadius: 12 }}
-        />
+        <div className="images-table__thumb">
+          <AntImage
+            src={resolveAssetUrl(record.thumb_url)}
+            width={84}
+            height={60}
+            preview={false}
+            style={{ objectFit: "cover", borderRadius: 14 }}
+          />
+        </div>
       ),
     },
     {
       title: "文件信息",
       key: "meta",
+      ...fixedWidthCell(272, "images-table__cell images-table__cell--meta"),
       render: (_, record) => (
-        <Space direction="vertical" size={2}>
-          <Typography.Text strong>{record.file_name}</Typography.Text>
-          <Typography.Text type="secondary">
+        <div className="images-table__text-group">
+          <Typography.Text
+            strong
+            className="images-table__primary-text"
+            ellipsis={{ tooltip: record.file_name }}
+          >
+            {record.file_name}
+          </Typography.Text>
+          <Typography.Text
+            type="secondary"
+            className="images-table__secondary-text"
+            ellipsis={{ tooltip: `${record.width} × ${record.height}` }}
+          >
             {record.width} × {record.height}
           </Typography.Text>
-          <Typography.Text type="secondary">
+          <Typography.Text
+            type="secondary"
+            className="images-table__secondary-text"
+            ellipsis={{ tooltip: formatFileSize(record.file_size) }}
+          >
             {formatFileSize(record.file_size)}
           </Typography.Text>
-        </Space>
+        </div>
       ),
     },
     {
       title: "上传者",
       key: "uploader",
+      ...fixedWidthCell(176, "images-table__cell images-table__cell--uploader"),
       render: (_, record) => (
-        <Space direction="vertical" size={2}>
-          <Typography.Text>{record.uploader.nickname}</Typography.Text>
-          <Typography.Text type="secondary">
+        <div className="images-table__text-group">
+          <Typography.Text
+            className="images-table__primary-text"
+            ellipsis={{ tooltip: record.uploader.nickname }}
+          >
+            {record.uploader.nickname}
+          </Typography.Text>
+          <Typography.Text
+            type="secondary"
+            className="images-table__secondary-text"
+            ellipsis={{ tooltip: record.uploader.username }}
+          >
             {record.uploader.username}
           </Typography.Text>
-        </Space>
+        </div>
       ),
     },
     {
       title: "分类状态",
       dataIndex: "classification_status",
-      render: (status) => <StatusTag status={status} />,
+      key: "classification_status",
+      ...fixedWidthCell(
+        140,
+        "images-table__cell images-table__cell--status images-table__cell--center",
+      ),
+      render: (status) => (
+        <div className="images-table__status-cell">
+          <StatusTag status={status} />
+        </div>
+      ),
     },
     {
       title: "分割状态",
       dataIndex: "segmentation_status",
-      render: (status) => <StatusTag status={status} />,
+      key: "segmentation_status",
+      ...fixedWidthCell(
+        140,
+        "images-table__cell images-table__cell--status images-table__cell--center",
+      ),
+      render: (status) => (
+        <div className="images-table__status-cell">
+          <StatusTag status={status} />
+        </div>
+      ),
     },
     {
       title: "上传时间",
       dataIndex: "upload_time",
-      render: (value: string) => formatDateTime(value),
+      key: "upload_time",
+      ...fixedWidthCell(188, "images-table__cell images-table__cell--time"),
+      render: (value: string) => (
+        <Typography.Text
+          className="images-table__single-line"
+          ellipsis={{ tooltip: formatDateTime(value) }}
+        >
+          {formatDateTime(value)}
+        </Typography.Text>
+      ),
     },
     {
       title: "操作",
       key: "actions",
-      width: 220,
+      ...fixedWidthCell(280, "images-table__cell images-table__cell--actions"),
       render: (_, record) => (
-        <Space wrap>
+        <div className="images-table__actions">
           <Button
+            size="small"
             icon={<EyeOutlined />}
             onClick={() => navigate(`/images/${record.id}`)}
           >
             详情
           </Button>
           <Button
+            size="small"
             icon={<ExperimentOutlined />}
             onClick={() => navigate(`/agent?imageId=${record.id}`)}
           >
@@ -158,18 +236,18 @@ export const ImagesPage = () => {
             title="确认删除这张图片？"
             onConfirm={() => deleteMutation.mutate(record.id)}
           >
-            <Button danger icon={<DeleteOutlined />}>
+            <Button danger size="small" icon={<DeleteOutlined />}>
               删除
             </Button>
           </Popconfirm>
-        </Space>
+        </div>
       ),
     },
   ];
 
   return (
-    <div className="page-stack">
-      <div className="stats-grid">
+    <div className="page-stack images-page">
+      <div className="stats-grid images-page__stats">
         <Card className="panel-card stat-card" bordered={false}>
           <Statistic title="图片总数" value={stats.total} />
         </Card>
@@ -184,46 +262,54 @@ export const ImagesPage = () => {
         </Card>
       </div>
 
-      <div className="page-grid page-grid--two">
+      <div className="page-grid page-grid--two images-page__grid">
         <Card
-          className="panel-card"
+          className="panel-card images-page__table-card"
           bordered={false}
           title="图片列表"
           extra={
-            <Typography.Text type="secondary">
+            <Typography.Text type="secondary" className="images-page__card-extra">
               点击详情可查看原图、分类结果与分割结果。
             </Typography.Text>
           }
         >
           <Table
             rowKey="id"
+            className="images-table"
             columns={columns}
             loading={imagesQuery.isLoading}
             dataSource={imagesQuery.data?.items ?? []}
+            tableLayout="fixed"
+            scroll={{ x: TABLE_SCROLL_X, y: TABLE_SCROLL_Y }}
             pagination={{
               current: page,
               pageSize,
               total: imagesQuery.data?.total ?? 0,
               showSizeChanger: true,
+              pageSizeOptions: [8, 12, 16, 24],
+              showLessItems: true,
+              showTotal: (total, range) => `${range[0]}-${range[1]} / 共 ${total} 条`,
               onChange: (nextPage, nextPageSize) => {
                 setPage(nextPage);
                 setPageSize(nextPageSize);
               },
             }}
+            locale={{ emptyText: "暂无图片数据" }}
           />
         </Card>
 
         <Card
-          className="panel-card"
+          className="panel-card images-page__upload-card"
           bordered={false}
           title="上传图片"
           extra={
-            <Typography.Text type="secondary">
+            <Typography.Text type="secondary" className="images-page__card-extra">
               对接 `POST /api/images/upload`
             </Typography.Text>
           }
         >
           <Upload.Dragger
+            className="images-page__uploader"
             showUploadList={false}
             multiple={false}
             disabled={uploadMutation.isPending}
