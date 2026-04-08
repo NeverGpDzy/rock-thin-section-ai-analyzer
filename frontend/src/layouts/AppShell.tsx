@@ -1,0 +1,145 @@
+import {
+  ExperimentOutlined,
+  LogoutOutlined,
+  PictureOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
+import { useQuery } from "@tanstack/react-query";
+import { Avatar, Button, Layout, Menu, Space, Spin, Typography, message } from "antd";
+import { useEffect, useMemo } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { getCurrentUser } from "@/api/auth";
+import { extractErrorMessage } from "@/api/client";
+import { useAuthStore } from "@/store/authStore";
+
+const { Header, Content, Sider } = Layout;
+
+export const AppShell = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const logout = useAuthStore((state) => state.logout);
+  const token = useAuthStore((state) => state.token);
+
+  const meQuery = useQuery({
+    queryKey: ["me"],
+    queryFn: getCurrentUser,
+    enabled: Boolean(token),
+    retry: false,
+  });
+
+  const selectedKey = useMemo(() => {
+    if (location.pathname.startsWith("/agent")) {
+      return "/agent";
+    }
+
+    if (location.pathname.startsWith("/profile")) {
+      return "/profile";
+    }
+
+    return "/images";
+  }, [location.pathname]);
+
+  const handleLogout = () => {
+    logout();
+    message.success("已退出登录。");
+    navigate("/login", { replace: true });
+  };
+
+  useEffect(() => {
+    if (meQuery.isError) {
+      logout();
+      message.error(extractErrorMessage(meQuery.error));
+      navigate("/login", { replace: true });
+    }
+  }, [logout, meQuery.error, meQuery.isError, navigate]);
+
+  if (meQuery.isError) {
+    return <Spin fullscreen />;
+  }
+
+  return (
+    <Layout className="app-shell">
+      <Sider
+        breakpoint="lg"
+        collapsedWidth="72"
+        theme="light"
+        width={256}
+        className="app-shell__sider"
+      >
+        <div className="app-shell__brand">
+          <div className="app-shell__brand-mark">岩</div>
+          <div>
+            <Typography.Title level={4} className="app-shell__brand-title">
+              岩石薄片智能分析
+            </Typography.Title>
+            <Typography.Text type="secondary">课程作业前端演示版</Typography.Text>
+          </div>
+        </div>
+        <Menu
+          mode="inline"
+          selectedKeys={[selectedKey]}
+          className="app-shell__menu"
+          items={[
+            {
+              key: "/images",
+              icon: <PictureOutlined />,
+              label: <Link to="/images">图片管理</Link>,
+            },
+            {
+              key: "/agent",
+              icon: <ExperimentOutlined />,
+              label: <Link to="/agent">Agent 分析</Link>,
+            },
+            {
+              key: "/profile",
+              icon: <UserOutlined />,
+              label: <Link to="/profile">个人中心</Link>,
+            },
+          ]}
+        />
+      </Sider>
+
+      <Layout>
+        <Header className="app-shell__header">
+          <div>
+            <Typography.Text className="app-shell__header-subtitle">
+              智慧油气田开发课程项目
+            </Typography.Text>
+            <Typography.Title level={3} className="app-shell__header-title">
+              {selectedKey === "/images"
+                ? "图片分析工作台"
+                : selectedKey === "/agent"
+                  ? "前端侧 Agent 分析助手"
+                  : "个人信息维护"}
+            </Typography.Title>
+          </div>
+
+          <Space size="middle">
+            {meQuery.isLoading ? (
+              <Spin size="small" />
+            ) : (
+              <>
+                <Avatar icon={<UserOutlined />} />
+                <div className="app-shell__user">
+                  <Typography.Text strong>
+                    {meQuery.data?.nickname ?? meQuery.data?.username}
+                  </Typography.Text>
+                  <Typography.Text type="secondary">
+                    {meQuery.data?.role ?? "user"}
+                  </Typography.Text>
+                </div>
+              </>
+            )}
+            <Button icon={<LogoutOutlined />} onClick={handleLogout}>
+              退出
+            </Button>
+          </Space>
+        </Header>
+
+        <Content className="app-shell__content">
+          <Outlet />
+        </Content>
+      </Layout>
+    </Layout>
+  );
+};

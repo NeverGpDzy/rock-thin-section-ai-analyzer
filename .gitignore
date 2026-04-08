@@ -1,0 +1,24 @@
+.venv/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+frontend/*.tsbuildinfo
+
+# Backend
+backend/backend/.env
+backend/backend/storage/
+backend/backend/rock_slice.db
+backend/backend/.pytest_cache/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Logs
+*.log
+
+# Temporary artifacts
+backend.zip

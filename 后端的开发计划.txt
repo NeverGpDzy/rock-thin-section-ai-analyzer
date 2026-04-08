@@ -1,0 +1,183 @@
+# 后端一期方案：从 0 搭建 FastAPI 骨架
+
+  ## Summary
+
+  目标是先把后端主干搭起来，不急着接真实分类/分割模型，优先完成“可开发、可联调、可扩展”的服务骨架。后端采用 FastAPI + SQLAlchemy + MySQL + Pydantic + JWT，先落地用户、图片、任务结
+  果、智能体报告四类业务接口，并为后续算法接入预留统一推理入口。
+
+  首期交付不是“算法可用”，而是“后端边界清晰、接口可跑、数据库可落、前端能联调”。
+
+  ## Implementation Changes
+
+  ### 1. 项目骨架与目录
+
+  从 0 建立标准化后端目录，建议结构如下：
+
+  - app/main.py
+      - FastAPI 应用入口，注册路由、中间件、异常处理、静态资源挂载
+  - app/api/
+      - 按模块拆路由：auth、users、images、classification、segmentation、agent_reports
+  - app/core/
+      - 配置读取、JWT、权限依赖、统一响应、日志
+  - app/db/
+      - 数据库连接、会话管理、Base、初始化脚本
+  - app/models/
+      - ORM 模型：用户、图片、分类结果、分割结果、智能体报告
+  - app/schemas/
+      - 请求体和响应体定义
+  - app/services/
+      - 业务服务层，封装上传、缩略图生成、状态流转、结果写入
+  - app/tasks/
+      - 预留异步任务入口；首期可先同步调用，接口层不暴露差异
+  - app/inference/
+      - 预留算法适配层：classifier.py、segmenter.py、agent_explainer.py
+  - storage/
+      - 存原图、缩略图、分割叠加图、掩膜图
+  - scripts/
+      - 初始化数据库、创建管理员、导入测试数据
+  - tests/
+      - API 和服务层测试
+
+  ### 2. 数据库与核心模型
+
+  首期固定使用 MySQL，避免后续从 SQLite 迁移时再改字段和约束。
+
+  核心表定义：
+
+  - users
+      - id、username、password_hash、role、nickname、email、is_active、created_at
+  - images
+      - id、user_id、file_name、origin_path、thumb_path、width、height、file_size、upload_time
+  - classification_results
+      - id、image_id、status、predicted_class、confidence、model_version、error_message、created_at
+  - segmentation_results
+      - id、image_id、status、mask_path、overlay_path、grain_count、area_ratio、error_message、created_at
+  - agent_reports
+      - id、image_id、report_type、report_content、risk_level、created_at
+
+  关键约束：
+
+  - 图片记录必须关联上传用户。
+  - 每张图允许存在一条最新分类结果和一条最新分割结果，历史版本先不做。
+  - 状态统一为：pending、running、success、failed。
+
+  ### 3. 首期接口边界
+
+  先做可联调接口，不接真实模型时返回占位结果或空结果状态。
+
+  认证与用户：
+
+  - POST /api/auth/register
+  - POST /api/auth/login
+  - GET /api/users/me
+  - PUT /api/users/me
+
+  图片：
+
+  - POST /api/images/upload
+      - 上传图片并写入元数据，生成缩略图
+  - GET /api/images
+      - 分页查询图片列表，返回缩略图、尺寸、上传人、分类状态、分割状态
+  - GET /api/images/{image_id}
+      - 返回图片详情和关联结果
+  - DELETE /api/images/{image_id}
+      - 课程项目可做软删除或逻辑禁用，避免误删文件
+
+  分类与分割：
+
+  - POST /api/images/{image_id}/classify
+      - 创建分类任务记录，首期写入 pending/success 占位结果
+  - GET /api/images/{image_id}/classification
+  - POST /api/images/{image_id}/segment
+      - 创建分割任务记录，首期写入 pending/success 占位结果
+  - GET /api/images/{image_id}/segmentation
+
+  智能体报告：
+
+  - POST /api/images/{image_id}/agent-report
+      - 基于已有分类/分割结果生成文本说明；首期用规则模板生成
+  - GET /api/images/{image_id}/agent-report
+
+  统一响应原则：
+
+  - 列表接口返回 items + total + page + page_size
+  - 详情接口返回图片主信息和三个子对象：classification、segmentation、agent_report
+  - 错误响应统一包含 code、message
+
+  ### 4. 服务层与扩展位
+
+  后端一期就把“以后怎么接算法”定死，避免重构。
+
+  服务拆分：
+
+  - AuthService
+      - 注册、登录、JWT 生成、密码校验
+  - ImageService
+      - 文件保存、缩略图生成、图片元数据提取、查询分页
+  - ClassificationService
+      - 创建任务、写入结果、预留调用 inference.classifier
+  - SegmentationService
+      - 创建任务、写入结果、预留调用 inference.segmenter
+  - AgentReportService
+      - 汇总结构化结果，调用规则模板或后续大模型服务
+
+  算法适配约定：
+
+  - 分类适配器输入：image_path
+  - 分类适配器输出：predicted_class、confidence、model_version
+  - 分割适配器输入：image_path
+  - 分割适配器输出：mask_path、overlay_path、grain_count、area_ratio
+  - 智能体适配器输入：图片元数据 + 分类结果 + 分割结果
+  - 智能体适配器输出：report_content、risk_level
+
+  ### 5. 开发顺序
+
+  3. 实现用户认证模块和 JWT 鉴权。
+  4. 实现图片上传、缩略图生成、文件路径管理。
+  5. 实现图片列表和详情接口。
+  6. 实现分类/分割结果表和占位任务接口。
+  7. 实现智能体报告生成接口，先走规则模板。
+  8. 补齐异常处理、统一响应、接口文档、初始化脚本。
+  9. 加入基础测试和一份种子数据，供前端联调。
+
+  ## Public APIs / Types
+
+  需要提前固定的公共接口与类型：
+
+  - 用户身份认证使用 Bearer JWT
+  - 图片详情响应固定包含：
+      - image
+      - classification
+      - segmentation
+      - agent_report
+  - 分类结果类型：
+      - status
+      - predicted_class
+      - confidence
+      - model_version
+  - 分割结果类型：
+      - status
+      - mask_url
+      - overlay_url
+      - grain_count
+      - area_ratio
+  - 智能体报告类型：
+      - risk_level
+
+  这些字段首期即使是假数据，也不要改名，后续接真实模型时直接复用。
+
+  - 图片上传成功后写入数据库并生成缩略图。
+  - 图片列表分页返回正确，包含分类状态和分割状态。
+  - 图片详情能返回完整聚合结构。
+  - 调用分类/分割接口后能写入结果记录。
+  - 在无真实模型情况下，接口仍能返回稳定的占位结果。
+  - 智能体报告接口在已有结果和无结果两种情况下都能返回合理内容。
+  - 非法图片、重复用户名、越权访问他人图片、错误 image_id 等异常场景。
+
+  ## Assumptions
+
+  - 后端首期只做骨架和业务接口，不训练模型、不接真实推理。
+  - 数据库默认使用 MySQL；本地开发可允许 .env 切换连接串，但表结构以 MySQL 为准。
+  - 文件存储先用本地目录，不接对象存储。
+  - 分类、分割、智能体报告首期都允许返回占位结果，只要接口结构稳定。
+  - 后续第二期再接真实模型和异步任务队列，首期接口命名和返回结构不再大改。
