@@ -25,6 +25,7 @@ import { streamAgentTurn } from "@/agent/orchestrator";
 import { getImageDetail, listImages, uploadImage } from "@/api/images";
 import { extractErrorMessage } from "@/api/client";
 import { AgentToolList } from "@/components/AgentToolList";
+import { MarkdownMessage } from "@/components/MarkdownMessage";
 import { StatusTag } from "@/components/StatusTag";
 import { hasLlmConfig } from "@/config/env";
 import type { AgentMessage } from "@/types/agent";
@@ -496,19 +497,23 @@ export const AgentPage = () => {
                     </Space>
                   ) : null}
 
-                  <Typography.Text
-                    style={{
-                      color:
-                        item.role === "user"
-                          ? "inherit"
-                          : item.kind === "status"
-                            ? "rgba(22, 51, 50, 0.78)"
-                            : undefined,
-                      whiteSpace: "pre-wrap",
-                    }}
-                  >
-                    {item.content}
-                  </Typography.Text>
+                  {item.role === "assistant" && item.kind !== "status" ? (
+                    <MarkdownMessage content={item.content} />
+                  ) : (
+                    <Typography.Text
+                      style={{
+                        color:
+                          item.role === "user"
+                            ? "inherit"
+                            : item.kind === "status"
+                              ? "rgba(22, 51, 50, 0.78)"
+                              : undefined,
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
+                      {item.content}
+                    </Typography.Text>
+                  )}
 
                   {item.role === "assistant" &&
                   item.kind !== "status" &&

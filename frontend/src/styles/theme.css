@@ -281,12 +281,22 @@ a {
 .agent-chat {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  height: clamp(680px, 78vh, 920px);
   min-height: 680px;
+}
+
+.agent-chat .ant-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
 }
 
 .agent-chat__messages {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -298,8 +308,8 @@ a {
   max-width: 88%;
   border-radius: 20px;
   padding: 14px 16px;
-  white-space: pre-wrap;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .agent-chat__message--user {
@@ -328,6 +338,101 @@ a {
 .agent-chat__message--error {
   border-color: rgba(201, 60, 60, 0.35);
   background: #fff6f6;
+}
+
+.markdown-message {
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.markdown-message > :first-child {
+  margin-top: 0;
+}
+
+.markdown-message > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-message p,
+.markdown-message ul,
+.markdown-message ol,
+.markdown-message pre,
+.markdown-message table,
+.markdown-message blockquote,
+.markdown-message h1,
+.markdown-message h2,
+.markdown-message h3,
+.markdown-message h4 {
+  margin: 0 0 12px;
+}
+
+.markdown-message ul,
+.markdown-message ol {
+  padding-inline-start: 20px;
+}
+
+.markdown-message li + li {
+  margin-top: 6px;
+}
+
+.markdown-message h1,
+.markdown-message h2,
+.markdown-message h3,
+.markdown-message h4 {
+  color: inherit;
+  line-height: 1.4;
+}
+
+.markdown-message h2 {
+  font-size: 16px;
+}
+
+.markdown-message h3 {
+  font-size: 15px;
+}
+
+.markdown-message blockquote {
+  padding: 10px 14px;
+  border-inline-start: 3px solid rgba(23, 89, 74, 0.22);
+  background: rgba(23, 89, 74, 0.04);
+  border-radius: 12px;
+}
+
+.markdown-message code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(22, 51, 50, 0.08);
+  font-size: 13px;
+}
+
+.markdown-message pre {
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(22, 51, 50, 0.06);
+}
+
+.markdown-message pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.markdown-message table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.markdown-message th,
+.markdown-message td {
+  padding: 8px 10px;
+  border: 1px solid rgba(22, 51, 50, 0.1);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-message a {
+  color: #17594a;
 }
 
 .agent-tool-list {
@@ -633,6 +738,7 @@ a {
   }
 
   .agent-chat {
-    min-height: auto;
+    height: min(76vh, 760px);
+    min-height: 560px;
   }
 }
