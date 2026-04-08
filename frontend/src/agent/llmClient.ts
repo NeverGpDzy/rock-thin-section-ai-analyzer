@@ -47,11 +47,21 @@ const ensureLlmConfig = () => {
 const getEndpointCandidates = () => {
   const baseUrl = env.llmBaseUrl.replace(/\/+$/, "");
 
+  if (!baseUrl) {
+    return [];
+  }
+
+  if (baseUrl.endsWith("/chat/completions")) {
+    return [baseUrl];
+  }
+
   if (baseUrl.endsWith("/v1")) {
     return [`${baseUrl}/chat/completions`];
   }
 
-  return [`${baseUrl}/chat/completions`, `${baseUrl}/v1/chat/completions`];
+  return Array.from(
+    new Set([`${baseUrl}/chat/completions`, `${baseUrl}/v1/chat/completions`]),
+  );
 };
 
 const buildHeaders = () => ({
