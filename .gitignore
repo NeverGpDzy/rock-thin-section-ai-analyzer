@@ -12,6 +12,8 @@ backend/.env
 backend/storage/
 backend/rock_slice.db
 backend/.pytest_cache/
+backend/.pytest_runtime/
+backend/artifacts/
 
 # Python cache
 __pycache__/

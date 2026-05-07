@@ -20,13 +20,39 @@ def _get_or_create_result(db: Session, image: ImageRecord) -> ClassificationResu
     return result
 
 
+def _mark_failed(db: Session, result: ClassificationResult, error: Exception) -> ClassificationResult:
+    result.status = TaskStatus.failed
+    result.predicted_class = None
+    result.confidence = None
+    result.model_version = None
+    result.error_message = str(error)
+    db.add(result)
+    db.commit()
+    db.refresh(result)
+    return result
+
+
+def _mark_running(db: Session, result: ClassificationResult) -> ClassificationResult:
+    result.status = TaskStatus.running
+    result.error_message = None
+    db.add(result)
+    db.commit()
+    db.refresh(result)
+    return result
+
+
 def run_classification(db: Session, image: ImageRecord, image_root: Path) -> ClassificationResult:
     result = _get_or_create_result(db, image)
-    result.status = TaskStatus.running
-    db.add(result)
-    db.flush()
+    if result.status == TaskStatus.success and result.predicted_class:
+        return result
 
-    prediction = predict_mineral(image_root / image.origin_path)
+    result = _mark_running(db, result)
+
+    try:
+        prediction = predict_mineral(image_root / image.origin_path)
+    except Exception as exc:
+        return _mark_failed(db, result, exc)
+
     result.status = TaskStatus.success
     result.predicted_class = str(prediction["predicted_class"])
     result.confidence = float(prediction["confidence"])

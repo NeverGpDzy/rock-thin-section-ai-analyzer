@@ -27,7 +27,7 @@ if (-not (Test-Path $NodeModules)) {
 Push-Location $FrontendRoot
 try {
   Write-Host "Starting frontend server at http://$BindHost`:$Port"
-  & npm run dev -- --host $BindHost --port $Port
+  & npm.cmd run dev -- "--host=$BindHost" "--port=$Port"
   Assert-LastExitCode -StepName "Frontend server"
 }
 finally {

@@ -56,9 +56,13 @@ export const ImageDetailPage = () => {
 
   const classificationMutation = useMutation({
     mutationFn: () => ensureClassification(imageId),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       await refreshQueries();
-      message.success("分类任务已完成。");
+      if (result.status === "success") {
+        message.success("分类任务已完成。");
+        return;
+      }
+      message.error(result.error_message || "分类任务执行失败。");
     },
     onError: (error) => {
       message.error(extractErrorMessage(error));
@@ -67,9 +71,13 @@ export const ImageDetailPage = () => {
 
   const segmentationMutation = useMutation({
     mutationFn: () => ensureSegmentation(imageId),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       await refreshQueries();
-      message.success("分割任务已完成。");
+      if (result.status === "success") {
+        message.success("分割任务已完成。");
+        return;
+      }
+      message.error(result.error_message || "分割任务执行失败。");
     },
     onError: (error) => {
       message.error(extractErrorMessage(error));

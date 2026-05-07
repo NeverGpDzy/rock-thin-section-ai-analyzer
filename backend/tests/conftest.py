@@ -15,10 +15,16 @@ if str(ROOT) not in sys.path:
 
 @pytest.fixture(scope="session")
 def client(tmp_path_factory):
-    temp_dir = tmp_path_factory.mktemp("runtime")
+    _ = tmp_path_factory
+    temp_root = ROOT / ".pytest_runtime"
+    temp_dir = temp_root / "runtime"
+    shutil.rmtree(temp_root, ignore_errors=True)
+    temp_dir.mkdir(parents=True, exist_ok=True)
     os.environ["DATABASE_URL"] = f"sqlite:///{(temp_dir / 'test.db').as_posix()}"
     os.environ["STORAGE_DIR"] = str(temp_dir / "storage")
     os.environ["SECRET_KEY"] = "test-secret"
+    os.environ["CLASSIFICATION_BACKEND"] = "placeholder"
+    os.environ["SEGMENTATION_BACKEND"] = "placeholder"
 
     from app.core.config import get_settings
 
@@ -29,7 +35,7 @@ def client(tmp_path_factory):
     with TestClient(app) as test_client:
         yield test_client
 
-    shutil.rmtree(temp_dir, ignore_errors=True)
+    shutil.rmtree(temp_root, ignore_errors=True)
 
 
 @pytest.fixture

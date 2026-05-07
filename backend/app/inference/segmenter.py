@@ -1,8 +1,15 @@
+from __future__ import annotations
+
 import hashlib
 import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+
+from app.core.config import get_settings
+from app.inference.classic_segmenter import create_classic_segmentation
+from app.inference.errors import InferenceConfigError
+from app.inference.sam_segmenter import create_sam_segmentation
 
 
 def create_placeholder_segmentation(
@@ -13,7 +20,8 @@ def create_placeholder_segmentation(
     seed = int(hashlib.sha256(image_path.name.encode("utf-8")).hexdigest()[:8], 16)
     rng = random.Random(seed)
 
-    with Image.open(image_path).convert("RGB") as original:
+    with Image.open(image_path) as opened:
+        original = opened.convert("RGB")
         width, height = original.size
         mask = Image.new("L", (width, height), 0)
         overlay = original.copy()
@@ -50,3 +58,21 @@ def create_placeholder_segmentation(
         "area_ratio": area_ratio,
         "model_version": "placeholder-segmenter-v1",
     }
+
+
+def create_segmentation(
+    image_path: Path,
+    mask_output_path: Path,
+    overlay_output_path: Path,
+) -> dict[str, object]:
+    settings = get_settings()
+    backend = settings.segmentation_backend.lower()
+
+    if backend == "placeholder":
+        return create_placeholder_segmentation(image_path, mask_output_path, overlay_output_path)
+    if backend == "classic":
+        return create_classic_segmentation(image_path, mask_output_path, overlay_output_path, settings)
+    if backend == "sam":
+        return create_sam_segmentation(image_path, mask_output_path, overlay_output_path, settings)
+
+    raise InferenceConfigError(f"不支持的分割后端: {settings.segmentation_backend}")

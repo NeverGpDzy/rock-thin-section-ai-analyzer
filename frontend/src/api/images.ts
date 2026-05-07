@@ -1,4 +1,4 @@
-import { request } from "@/api/client";
+import { isRequestTimeoutError, request } from "@/api/client";
 import { env } from "@/config/env";
 import * as mock from "@/mocks/server";
 import type { TaskStatus } from "@/types/api";
@@ -11,8 +11,22 @@ import type {
 } from "@/types/image";
 import { sleep } from "@/utils/promise";
 
+const CLASSIFICATION_REQUEST_TIMEOUT = 60_000;
+const SEGMENTATION_REQUEST_TIMEOUT = 120_000;
+
 const isFinalStatus = (status: TaskStatus | undefined) =>
   status === "success" || status === "failed";
+
+const ensureFinalResult = <T extends { status: TaskStatus } | null>(
+  result: T,
+  taskName: string,
+) => {
+  if (!result || !isFinalStatus(result.status)) {
+    throw new Error(`${taskName}任务已提交，仍在处理中，请稍后刷新查看结果。`);
+  }
+
+  return result;
+};
 
 const pollUntilFinal = async <T extends { status: TaskStatus } | null>(
   read: () => Promise<T>,
@@ -22,7 +36,7 @@ const pollUntilFinal = async <T extends { status: TaskStatus } | null>(
   let lastResult = await read();
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (!lastResult || isFinalStatus(lastResult.status)) {
+    if (lastResult && isFinalStatus(lastResult.status)) {
       return lastResult;
     }
 
@@ -93,6 +107,7 @@ export const triggerClassification = async (imageId: number) => {
   return request<ClassificationResult>({
     method: "POST",
     url: `/images/${imageId}/classification`,
+    timeout: CLASSIFICATION_REQUEST_TIMEOUT,
   });
 };
 
@@ -114,13 +129,23 @@ export const ensureClassification = async (imageId: number) => {
     return existing;
   }
 
-  const triggered = await triggerClassification(imageId);
+  let triggered: ClassificationResult | null = null;
+  try {
+    triggered = await triggerClassification(imageId);
+  } catch (error) {
+    if (!isRequestTimeoutError(error)) {
+      throw error;
+    }
+  }
 
-  if (isFinalStatus(triggered.status)) {
+  if (triggered && isFinalStatus(triggered.status)) {
     return triggered;
   }
 
-  return pollUntilFinal(() => getClassification(imageId));
+  return ensureFinalResult(
+    await pollUntilFinal(() => getClassification(imageId), 20, 1500),
+    "分类",
+  );
 };
 
 export const triggerSegmentation = async (imageId: number) => {
@@ -131,6 +156,7 @@ export const triggerSegmentation = async (imageId: number) => {
   return request<SegmentationResult>({
     method: "POST",
     url: `/images/${imageId}/segmentation`,
+    timeout: SEGMENTATION_REQUEST_TIMEOUT,
   });
 };
 
@@ -152,11 +178,21 @@ export const ensureSegmentation = async (imageId: number) => {
     return existing;
   }
 
-  const triggered = await triggerSegmentation(imageId);
+  let triggered: SegmentationResult | null = null;
+  try {
+    triggered = await triggerSegmentation(imageId);
+  } catch (error) {
+    if (!isRequestTimeoutError(error)) {
+      throw error;
+    }
+  }
 
-  if (isFinalStatus(triggered.status)) {
+  if (triggered && isFinalStatus(triggered.status)) {
     return triggered;
   }
 
-  return pollUntilFinal(() => getSegmentation(imageId));
+  return ensureFinalResult(
+    await pollUntilFinal(() => getSegmentation(imageId), 24, 1500),
+    "分割",
+  );
 };

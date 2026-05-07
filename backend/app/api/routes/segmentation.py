@@ -5,10 +5,12 @@ from app.api.deps import get_current_active_user
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import User
+from app.models.enums import TaskStatus
 from app.schemas.common import APIResponse
 from app.schemas.segmentation import SegmentationResultRead
-from app.services import image_service, segmentation_service
+from app.services import segmentation_service
 from app.services.presenters import to_segmentation_read
+from app.services import image_service
 
 
 router = APIRouter()
@@ -22,7 +24,8 @@ def trigger_segmentation(
 ):
     image = image_service.get_image_by_id(db, image_id, current_user)
     result = segmentation_service.run_segmentation(db, image, get_settings().storage_dir)
-    return APIResponse(message="分割完成", data=to_segmentation_read(result))
+    message = "分割完成" if result.status == TaskStatus.success else "分割失败"
+    return APIResponse(message=message, data=to_segmentation_read(result))
 
 
 @router.get("/{image_id}/segmentation", response_model=APIResponse[SegmentationResultRead | None])

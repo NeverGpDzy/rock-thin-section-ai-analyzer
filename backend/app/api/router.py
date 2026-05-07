@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
-from app.api.routes import auth, classification, images, segmentation, users
+from app.api.routes import users
+from app.api.routes import auth, classification, images, segmentation
 
 
 api_router = APIRouter()

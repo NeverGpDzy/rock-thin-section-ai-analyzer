@@ -1,28 +1,59 @@
 # 岩石薄片智能分析系统
 
-这个仓库现在已经整理成可联调的完整项目：
+这是一个已经可联调、可演示、可继续扩展的完整项目，面向“岩石薄片图像管理 + 智能分析”场景，当前包含：
 
-- 前端：React + Vite
+- 前端：React + Vite + TypeScript
 - 后端：FastAPI + SQLAlchemy
-- 默认本地数据库：SQLite
+- 默认数据库：SQLite
 - 可选数据库：MySQL
-- 后端交接文档：`backend/后端项目交接文档.md`
-- Agent：
-  - 绑定图片后的图像分析链路已接到真实后端接口
-  - 普通聊天依赖 `VITE_LLM_*` 配置；未配置时不影响图片分析链路
+- 分类算法：预训练模型微调后的矿物分类模型
+- 分割算法：`SAM ViT-B` 自动分割 + 规则筛选
+- Agent：支持绑定图片后的图像分析；普通聊天依赖额外 LLM 配置
+
+当前仓库默认已经不是“只跑占位接口”的状态。前端默认走真实后端，后端默认启用真实分类与分割推理链路。
 
 ## 1. 当前默认行为
 
-- 前端默认走真实后端，不再默认走 Mock。
-- 后端如果没有 `backend/.env`，会直接使用 SQLite：
+- 前端默认使用真实后端：
+  - `frontend/.env.example` 中 `VITE_USE_MOCK=false`
+- 后端默认配置：
+  - `CLASSIFICATION_BACKEND=model`
+  - `SEGMENTATION_BACKEND=sam`
+- 如果没有 `backend/.env`，后端会直接使用 SQLite：
   - 数据库文件：`backend/rock_slice.db`
   - 存储目录：`backend/storage`
-- 如果保留了自己的 `frontend/.env.local`，其中的 LLM 配置仍然有效。
-- 未配置 LLM 时：
-  - 普通聊天不可用
-  - 上传/选择图片后的分类、分割、Agent 图像分析仍可使用
+- 普通聊天依赖 `VITE_LLM_*` 配置；未配置时不影响图片上传、分类、分割和图片分析链路
 
-## 2. 一次性准备环境
+## 2. 模型与本地文件
+
+### 2.1 分类模型
+
+- 分类权重目录：`backend/artifacts/classifier/`
+- 该目录已被 `.gitignore` 忽略，不建议把大模型权重提交到 GitHub
+- 启用真实分类前，请在本地准备：
+  - `best_model.pt`
+  - `class_names.json`
+  - `train_meta.json`（可选，但建议保留训练元数据）
+- 代码层支持 `convnext_tiny` 和 `efficientnet_b0`
+- 推理加载时会优先读取 checkpoint 内的架构元数据；如果权重没有元数据，需要让 `CLASSIFIER_ARCHITECTURE` 与模型结构一致
+
+### 2.2 分割模型
+
+- SAM 权重目录：`backend/artifacts/sam/`
+- 该目录同样不提交到 GitHub
+- 启用真实分割前，请在本地放置：
+  - `sam_vit_b_01ec64.pth`
+- 分割输出目录：
+  - `backend/storage/masks/`
+  - `backend/storage/overlays/`
+
+### 2.3 GPU 说明
+
+- 项目已支持 GPU 版 PyTorch
+- `CLASSIFIER_DEVICE=auto`、`SEGMENTATION_DEVICE=auto` 时会自动优先使用 CUDA
+- 如果环境没有可用 GPU，会自动回退到 CPU
+
+## 3. 一次性准备环境
 
 在仓库根目录执行：
 
@@ -30,72 +61,59 @@
 powershell -ExecutionPolicy Bypass -File .\setup-dev.ps1
 ```
 
-这个脚本会做两件事：
+该脚本会：
 
-1. 在仓库根目录创建 `.venv` 并安装后端依赖
-2. 检查前端依赖；如果 `frontend/node_modules` 不存在则自动安装
+1. 创建根目录 `.venv`
+2. 安装后端基础依赖
+3. 安装前端依赖
 
-如果你想强制重装前端依赖：
+如果要启用真实模型，还需要安装算法依赖，并按第 2 节放置模型权重：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup-dev.ps1 -ForceFrontendInstall
+.\.venv\Scripts\python.exe -m pip install -r .\backend\requirements-ml.txt
 ```
 
-## 3. 一键启动联调
+## 4. 启动方式
+
+### 4.1 推荐方式
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
-```
-
-这个脚本会打开两个 PowerShell 窗口，分别启动：
-
-- 后端：`http://127.0.0.1:8000`
-- 前端：`http://127.0.0.1:5173`
-
-如果第一次启动前还没准备环境，可以直接：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start-dev.ps1 -EnsureSetup
-```
-
-## 4. 分别启动
-
-### 启动后端
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start-backend.ps1
+powershell -ExecutionPolicy Bypass -File .\start-dev.ps1 -NoReload
 ```
 
 说明：
 
-- 启动前会自动初始化数据库和存储目录
-- 默认开启 `--reload`
-- 如需关闭热重载：
+- `-NoReload` 更适合当前模型版本，避免开发热重载导致模型重复加载
+- 启动后默认地址：
+  - 前端：`http://127.0.0.1:5173`
+  - 后端：`http://127.0.0.1:8000`
+
+### 4.2 分别启动
+
+后端：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start-backend.ps1 -NoReload
 ```
 
-### 启动前端
+前端：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start-frontend.ps1
 ```
 
-## 5. 不用脚本时的原生命令
+### 4.3 原生命令
 
-### 后端
+后端：
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r .\backend\requirements-dev.txt
 Set-Location .\backend
 ..\.venv\Scripts\python.exe scripts\init_db.py
-..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-更稳妥的写法是直接用脚本；如果手动执行，注意当前目录必须是 `backend`。
-
-### 前端
+前端：
 
 ```powershell
 Set-Location .\frontend
@@ -103,43 +121,86 @@ npm install
 npm run dev
 ```
 
-## 6. MySQL 切换方式
+## 5. 已打通的主链路
 
-如果你后面要把本地联调切到 MySQL：
+- 注册、登录、JWT 鉴权
+- 当前用户信息查询与修改
+- 管理员用户管理
+- 图片上传、列表、详情、删除
+- 矿物分类结果查询与触发
+- 鲕粒分割结果查询与触发
+- 掩膜图、叠加图静态访问
+- Agent 绑定图片后的图像分析链路
+
+## 6. 分割超时与轮询说明
+
+系统当前已经处理了“前端第一次点击分割超时，第二次立刻出结果”的问题：
+
+- Axios 默认超时仍是 20 秒
+- 分类接口单独提升为 60 秒
+- 分割接口单独提升为 120 秒
+- 如果触发接口超时，前端会自动轮询 `GET` 结果接口
+- 后端在执行模型前会先把任务状态提交为 `running`
+
+因此当前推荐的使用方式是：点击一次后等待页面自动更新，不需要重复点击。
+
+## 7. MySQL 切换方式
+
+如果后续要切换到 MySQL：
 
 1. 复制 `backend/.env.example` 为 `backend/.env`
-2. 修改其中的 `DATABASE_URL`
-3. 重新启动后端
+2. 修改 `DATABASE_URL`
+3. 如有需要同步补充模型相关配置
+4. 重启后端
 
 只要 `backend/.env` 存在，后端就会优先使用其中的配置。
 
-## 7. 已打通的链路
+## 8. 分类模型训练与更新
 
-- 注册、登录
-- 获取/修改当前用户信息
-- 图片上传、列表、详情、删除
-- 占位矿物分类
-- 占位鲕粒分割
-- 绑定图片后的 Agent 分析链路
+在仓库根目录执行：
 
-## 8. 验证命令
+```powershell
+.\.venv\Scripts\python.exe .\backend\scripts\train_classifier.py `
+  --dataset-dir .\dataset `
+  --output-dir .\backend\artifacts\classifier `
+  --architecture efficientnet_b0
+```
 
-### 前端
+训练完成后会生成：
+
+- `backend/artifacts/classifier/best_model.pt`
+- `backend/artifacts/classifier/class_names.json`
+- `backend/artifacts/classifier/train_meta.json`
+- `backend/artifacts/classifier/split_manifest.json`
+
+更多训练与部署细节见：
+
+- `backend/docs/model-workflow.md`
+
+## 9. 验证命令
+
+前端：
 
 ```powershell
 npm --prefix frontend run build
 npm --prefix frontend run test
 ```
 
-### 后端
+后端：
 
 ```powershell
-.venv\Scripts\python.exe -m pytest -q .\backend
+.\.venv\Scripts\python.exe -m pytest -q .\backend
 ```
 
-## 9. 后续接模型时怎么接
+说明：
 
-后端保留了现有占位推理位置，后续直接替换下面两个模块即可，不需要改前端接口：
+- 后端测试默认仍可切换到占位推理后端，便于在未安装 ML 依赖时验证基础业务接口
 
-- `backend/app/inference/classifier.py`
-- `backend/app/inference/segmenter.py`
+## 10. 文档索引
+
+- 使用手册：`使用说明手册.md`
+- 后端交接文档：`backend/后端项目交接文档.md`
+- 前端交接文档：`frontend/前端项目交接文档.md`
+- 前后端接口说明：`backend/docs/frontend-api.md`
+- 模型训练与部署说明：`backend/docs/model-workflow.md`
+- GitHub 发布说明：`GITHUB发布说明.md`

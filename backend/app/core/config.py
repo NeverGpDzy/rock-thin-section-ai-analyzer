@@ -23,6 +23,25 @@ class Settings(BaseSettings):
     initial_admin_username: str = "admin"
     initial_admin_password: str = "admin123456"
     initial_admin_email: str = "admin@example.com"
+    dataset_dir: Path = BASE_DIR.parent / "dataset"
+    classification_backend: str = "model"
+    classifier_architecture: str = "convnext_tiny"
+    classifier_model_path: Path = BASE_DIR / "artifacts" / "classifier" / "best_model.pt"
+    classifier_classes_path: Path = BASE_DIR / "artifacts" / "classifier" / "class_names.json"
+    classifier_device: str = "auto"
+    classifier_image_size: int = 224
+    segmentation_backend: str = "sam"
+    segmentation_device: str = "auto"
+    sam_model_type: str = "vit_b"
+    sam_checkpoint_path: Path = BASE_DIR / "artifacts" / "sam" / "sam_vit_b_01ec64.pth"
+    sam_points_per_side: int = 32
+    sam_pred_iou_thresh: float = 0.86
+    sam_stability_score_thresh: float = 0.92
+    segmentation_min_area: int = 300
+    segmentation_max_area_ratio: float = 0.25
+    segmentation_min_circularity: float = 0.2
+    segmentation_border_tolerance: int = 3
+    segmentation_scale_bar_crop_ratio: float = 0.0
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
